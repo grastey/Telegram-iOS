@@ -102,3 +102,7 @@ let repeated = FreddyCommand.replacingCaptionEmoji(text: "111 111 123", entityRa
 check(repeated.text == "❤️ ❤️ 123")
 check(repeated.emoji.count == 2)
 print("Caption trimming, multiple animated emoji, unknown IDs, existing entities and UTF-16 offsets passed")
+
+let unresolved = FreddyCommand.replacingCaptionEmoji(text: "привет 394298432", entityRanges: [], resolvedEmoji: [:])
+check(unresolved.text == "привет 394298432")
+check(unresolved.emoji.isEmpty)
