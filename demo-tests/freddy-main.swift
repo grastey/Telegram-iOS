@@ -46,7 +46,7 @@ for gift in LocalCommandGift.all {
         check(!FreddyCommand.shouldReplaceIncoming(text: alias, isIncoming: true, isPersonalChat: true, hasMedia: false, isForwarded: false, authorMatchesChat: false))
     }
     if gift.id != LocalCommandGift.freddy.id {
-        check([13, 21, 42, 85, 100, 500, 1000, 2500, 5000].contains(gift.stars))
+        check([15, 25, 50, 100, 500, 1000, 2500, 5000].contains(gift.stars))
         check(gift.resourceExtension == "tgs")
         check(gift.mimeType == "application/x-tgsticker")
     }
@@ -59,3 +59,46 @@ check(FreddyCommand.parse("/unknown") == nil)
 check(FreddyCommand.parse("/мишка привет")?.caption == "привет")
 check(FreddyCommand.parse("/мишка")?.gift.resourceName == "ChatGiftRegularBear")
 print("All 21 local gifts, aliases, captions, IDs and incoming eligibility passed")
+
+
+// Standard purchase prices and conversion values are separate.
+let standardPrices: [String: Int64] = ["/мишка": 15, "/сердце": 15, "/подарок": 25, "/роза": 25, "/торт": 50, "/букет": 50, "/ракета": 50, "/шампанское": 50, "/кубок": 100, "/кольцо": 100, "/алмаз": 100]
+for (alias, price) in standardPrices {
+    let gift = FreddyCommand.parse(alias)!.gift
+    check(gift.isStandard)
+    check(gift.stars == price)
+    check(gift.convertStars == [15: Int64(13), 25: 21, 50: 42, 100: 85][price])
+}
+check(FreddyCommand.parse("/какао")!.gift.convertStars == 100)
+check(!FreddyCommand.parse("/тедди")!.gift.isStandard)
+let caption = "привет ❤️ 394298432 123"
+let tokens = FreddyCommand.captionEmojiTokens(caption)
+check(tokens.map { $0.fileId } == [394298432, 123])
+for token in tokens {
+    check(Int64((caption as NSString).substring(with: NSRange(location: token.range.lowerBound, length: token.range.count))) == token.fileId)
+}
+check(FreddyCommand.captionEmojiTokens("0 -1 99999999999999999999999 abc123 12abc").isEmpty)
+check(FreddyCommand.captionEmojiTokens("394298432\n394298432").count == 2)
+print("Standard prices, conversion values and emoji token UTF-16 ranges passed")
+
+let commandText = " \n /мишка  привет ❤️ 394298432   "
+let originalCaptionRange = FreddyCommand.captionRange(in: commandText)!
+check((commandText as NSString).substring(with: originalCaptionRange) == "привет ❤️ 394298432")
+check(FreddyCommand.captionRange(in: "/мишка") == nil)
+let rawCaption = "❤️ 111 привет 222 конец"
+let endRange = (rawCaption as NSString).range(of: "конец")
+let replacement = FreddyCommand.replacingCaptionEmoji(text: rawCaption, entityRanges: [endRange.location ..< NSMaxRange(endRange)], resolvedEmoji: [111: "🎉", 222: "👨‍👩‍👧‍👦"])
+check(replacement.text == "❤️ 🎉 привет 👨‍👩‍👧‍👦 конец")
+check(replacement.emoji.map { $0.fileId } == [111, 222])
+for emoji in replacement.emoji {
+    let rendered = (replacement.text as NSString).substring(with: NSRange(location: emoji.range.lowerBound, length: emoji.range.count))
+    check(rendered == (emoji.fileId == 111 ? "🎉" : "👨‍👩‍👧‍👦"))
+}
+check((replacement.text as NSString).substring(with: NSRange(location: replacement.entityRanges[0].lowerBound, length: replacement.entityRanges[0].count)) == "конец")
+let protected = FreddyCommand.replacingCaptionEmoji(text: "111 222", entityRanges: [0..<3], resolvedEmoji: [111: "🎉"])
+check(protected.text == "111 222")
+check(protected.emoji.isEmpty)
+let repeated = FreddyCommand.replacingCaptionEmoji(text: "111 111 123", entityRanges: [], resolvedEmoji: [111: "❤️"])
+check(repeated.text == "❤️ ❤️ 123")
+check(repeated.emoji.count == 2)
+print("Caption trimming, multiple animated emoji, unknown IDs, existing entities and UTF-16 offsets passed")

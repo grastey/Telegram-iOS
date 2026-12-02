@@ -1224,7 +1224,7 @@ public func universalServiceMessageString(presentationData: (PresentationTheme, 
                             attributedString = NSAttributedString(string: strings.Notification_Gift, font: titleFont, textColor: primaryTextColor)
                         }
                     }
-                } else if case let .generic(gift) = gift, FreddyGift.isFile(gift.file) {
+                } else if case let .generic(gift) = gift, FreddyGift.isFile(gift.file), !FreddyGift.isStandardFile(gift.file) {
                     let header = message.author?.id == accountPeerId ? "Вы отправили подарок" : "Подарок от \(compactAuthorName)"
                     attributedString = NSAttributedString(string: header, font: titleFont, textColor: primaryTextColor)
                 } else if case let .generic(gift) = gift {

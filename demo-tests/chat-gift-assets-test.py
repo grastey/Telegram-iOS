@@ -27,7 +27,7 @@ assert 'currentState.commandGifts[command.gift.id]' in history
 assert 'currentState.freddyGift' not in history
 gift = (root / 'submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyGift.swift').read_text(encoding='utf-8')
 assert 'value.id == command.gift.id' in gift
-assert 'command.gift.stars' in gift
+assert 'command.gift.convertStars' in gift
 assert 'fileId: definition.resourceId' in gift
 bubble = (root / 'submodules/TelegramUI/Components/Chat/ChatMessageGiftBubbleContentNode/Sources/ChatMessageGiftBubbleContentNode.swift').read_text(encoding='utf-8')
 assert 'text = giftText' in bubble

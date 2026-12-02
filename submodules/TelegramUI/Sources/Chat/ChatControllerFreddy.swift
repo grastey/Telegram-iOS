@@ -16,7 +16,7 @@ extension ChatControllerImpl {
     @discardableResult
     func handleFreddyCommand(_ messages: [EnqueueMessage]) -> Bool {
         guard DemoWallet.isEnabled, messages.count == 1,
-              case let .message(text, _, _, mediaReference, _, _, _, _, _, _) = messages[0],
+              case let .message(text, attributes, _, mediaReference, _, _, _, _, _, _) = messages[0],
               mediaReference == nil, let command = FreddyCommand.parse(text) else { return false }
         guard case let .peer(peerId) = self.chatLocation, FreddyGift.isPersonalChat(peerId),
               self.presentationInterfaceState.interfaceState.editMessage == nil else {
@@ -28,12 +28,14 @@ extension ChatControllerImpl {
             self.present(textAlertController(context: self.context, title: command.gift.title, text: "Не найден файл анимации. Установите последнюю сборку клиента.", actions: [TextAlertAction(type: .defaultAction, title: "OK", action: {})]), in: .window(.root))
             return true
         }
+        let textEntities = attributes.compactMap { ($0 as? TextEntitiesMessageAttribute)?.entities }.flatMap { $0 }
+        let captionEntities = FreddyGift.captionEntities(commandText: text, entities: textEntities)
         let gift = FreddyGift.make(account: self.context.account, data: data, definition: command.gift)
         self.hintPlayNextOutgoingGift()
         self.updateChatPresentationInterfaceState(animated: false, interactive: false) { state in
             state.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString())) }
         }
-        let _ = (addLocalDemoGift(account: self.context.account, peerId: peerId, gift: gift, text: command.caption, synchronize: false)
+        let _ = (addLocalDemoGift(account: self.context.account, peerId: peerId, gift: gift, text: command.caption, entities: captionEntities, synchronize: false)
         |> deliverOnMainQueue).startStandalone()
         return true
     }

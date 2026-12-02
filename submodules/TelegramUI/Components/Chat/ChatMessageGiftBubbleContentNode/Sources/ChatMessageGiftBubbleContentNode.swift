@@ -46,6 +46,12 @@ private func attributedServiceMessageString(theme: ChatPresentationThemeData, st
     return universalServiceMessageString(presentationData: (theme.theme, theme.wallpaper), strings: strings, nameDisplayOrder: nameDisplayOrder, dateTimeFormat: dateTimeFormat, message: message, accountPeerId: accountPeerId, forChatList: false, forForumOverview: false, forAdditionalServiceMessage: true)
 }
 
+private struct CommandGiftCaptionKey: Equatable {
+    let messageId: EngineMessage.Id
+    let text: String
+    let entities: [MessageTextEntity]
+}
+
 public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
     private let labelNode: TextNode
     private var backgroundNode: WallpaperBubbleBackgroundNode?
@@ -111,6 +117,10 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
     private var freddyEntrancePending = false
     private var isGiftMessagePlaceholder = false
     
+    private var commandCaptionRequestKey: CommandGiftCaptionKey?
+    private var commandCaptionResult: (key: CommandGiftCaptionKey, text: String, entities: [MessageTextEntity])?
+    private let commandCaptionDisposable = MetaDisposable()
+
     private var currentProgressDisposable: Disposable?
     
     override public var disablesClipping: Bool {
@@ -308,6 +318,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
     }
     
     deinit {
+        self.commandCaptionDisposable.dispose()
         self.fetchDisposable.dispose()
         self.currentProgressDisposable?.dispose()
     }
@@ -560,6 +571,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
         
         let currentIsExpanded = self.isExpanded
         
+        let commandCaptionResult = self.commandCaptionResult
         let cachedTonImage = self.cachedTonImage
         let cachedGiftMessageBackgroundImage = self.cachedGiftMessageBackgroundImage
         
@@ -567,6 +579,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
             let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: true, headerSpacing: 0.0, hidesBackground: .always, forceFullCorners: false, forceAlignment: .center)
                         
             return (contentProperties, nil, CGFloat.greatestFiniteMagnitude, { [weak self] constrainedSize, position in
+                var commandCaptionRequest: CommandGiftCaptionKey?
                 var giftSize = CGSize(width: 220.0, height: 240.0)
                 
                 let incoming: Bool
@@ -724,7 +737,17 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                 hasServiceMessage = false
                             }
                         case let .starGift(gift, convertStars, rawGiftText, giftEntities, _, savedToProfile, converted, upgraded, canUpgrade, upgradeStars, isRefunded, isPrepaidUpgrade, _, channelPeerId, senderPeerId, _, _, _, _, _, toPeerId, _):
-                            let giftText = localGiftCaption(rawGiftText, localMessageText: item.message.id.namespace == Namespaces.Message.Local ? item.message.text : nil, isDemo: item.message.id.namespace == Namespaces.Message.Local && item.message.text == "ДЕМО • Подарок не отправлен")
+                            var giftText = localGiftCaption(rawGiftText, localMessageText: item.message.id.namespace == Namespaces.Message.Local ? item.message.text : nil, isDemo: item.message.id.namespace == Namespaces.Message.Local && item.message.text == "ДЕМО • Подарок не отправлен")
+                            var giftEntities = giftEntities
+                            if case let .generic(value) = gift, FreddyGift.isFile(value.file), let caption = giftText,
+                               !FreddyCommand.captionEmojiTokens(caption).isEmpty {
+                                let key = CommandGiftCaptionKey(messageId: item.message.id, text: caption, entities: giftEntities ?? [])
+                                commandCaptionRequest = key
+                                if let result = commandCaptionResult, result.key == key {
+                                    giftText = result.text
+                                    giftEntities = result.entities
+                                }
+                            }
                             var incoming = incoming
                             var convertStars = convertStars
                             let isLocalOutgoingGift = DemoWallet.isEnabled && item.message.id.namespace == Namespaces.Message.Local && item.message.author?.id == item.context.account.peerId
@@ -840,7 +863,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                     }
                                 }
                                 animationFile = gift.file
-                                if FreddyGift.isFile(gift.file) {
+                                if FreddyGift.isFile(gift.file), !FreddyGift.isStandardFile(gift.file) {
                                     if incoming, let author = item.message.author {
                                         title = item.presentationData.strings.Notification_StarGift_Title(EnginePeer(author).compactDisplayTitle).string
                                     }
@@ -1065,7 +1088,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                 
                 let attributedText: NSAttributedString
                 if !entities.isEmpty {
-                    attributedText = stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: nil)
+                    attributedText = stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: item.message)
                 } else {
                     attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
                         body: MarkdownAttributeSet(font: Font.regular(13.0), textColor: subtitleColor),
@@ -1381,6 +1404,22 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                             strongSelf.giftMessageSelectionControlColor = uniqueBackgroundColor
                             strongSelf.hasAnimationSource = animationSourceId != nil
                             strongSelf.item = item
+                            if strongSelf.commandCaptionRequestKey != commandCaptionRequest {
+                                strongSelf.commandCaptionRequestKey = commandCaptionRequest
+                                strongSelf.commandCaptionResult = nil
+                                strongSelf.commandCaptionDisposable.set(nil)
+                                if let key = commandCaptionRequest {
+                                    strongSelf.commandCaptionDisposable.set((FreddyGift.resolveCaption(account: item.context.account, text: key.text, entities: key.entities)
+                                    |> deliverOnMainQueue).start(next: { [weak strongSelf] text, entities in
+                                        guard let strongSelf, strongSelf.commandCaptionRequestKey == key,
+                                              strongSelf.item?.message.id == key.messageId else { return }
+                                        strongSelf.commandCaptionResult = (key, text, entities)
+                                        if text != key.text || entities != key.entities {
+                                            let _ = item.controllerInteraction.requestMessageUpdate(key.messageId, false, nil)
+                                        }
+                                    }))
+                                }
+                            }
                             strongSelf.isStarGift = isStarGift
                             strongSelf.isGiftMessagePlaceholder = giftMessageIsPlaceholder
                             
