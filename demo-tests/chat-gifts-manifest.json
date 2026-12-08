@@ -138,5 +138,12 @@
     "stars": 100,
     "sha256": "b0c1b8de4d84a3840a27e182daa6b7e1045f34c29b62e5000e0f99092b06d533",
     "source_url": "https://github.com/ssamy2/TelegramGiftsAssests/blob/main/tgs/by_id/5170521118301225164.tgs"
+  },
+  {
+    "resource": "ChatGiftGrinchBear",
+    "command": "/нгмишка",
+    "stars": 50,
+    "sha256": "28493da9f9dda09d25c789ec79a6eee57fc10305f1f071da525ce16d9a0844d3",
+    "source_zip": "Grinch-Bear-v8-no-snow.tgs"
   }
 ]

@@ -1,0 +1,194 @@
+[
+  {
+    "resource": "ChatGiftBearStyle0",
+    "style": 0,
+    "monochrome": true,
+    "sha256": "5bb97ea6ce57fd247a00425160c51fc4fe015fe951548898636b1b7d1cdcbc86"
+  },
+  {
+    "resource": "ChatGiftBearStyle1",
+    "style": 1,
+    "monochrome": true,
+    "sha256": "584c96be677af1979d8adb1637404fa3a779997d8a35320be7f6bfc70a36e0ed"
+  },
+  {
+    "resource": "ChatGiftBearStyle2",
+    "style": 2,
+    "monochrome": true,
+    "sha256": "b767cfab477a8e892d14c71484739f9b14c737c31042e294f9d9f55493f756c1"
+  },
+  {
+    "resource": "ChatGiftBearStyle3",
+    "style": 3,
+    "monochrome": true,
+    "sha256": "7e8ec304e1a7a6216f3c4099945f0c3d5582e406dda47a28292169707e97e029"
+  },
+  {
+    "resource": "ChatGiftBearStyle4",
+    "style": 4,
+    "monochrome": true,
+    "sha256": "d831d58f984287af3e24064b5286f3236f3b92565e5d07ebf409590a68a1ea59"
+  },
+  {
+    "resource": "ChatGiftBearStyle5",
+    "style": 5,
+    "monochrome": true,
+    "sha256": "a7ab018dc9b3fa616bd66c44c49ecb5ec37e24f00024a9adbc71bdde36123b74"
+  },
+  {
+    "resource": "ChatGiftBearStyle6",
+    "style": 6,
+    "monochrome": true,
+    "sha256": "0dc29f76888aff6fae0206553d1987bc8f2dbfbc404be28b95856b305d4fa169"
+  },
+  {
+    "resource": "ChatGiftBearStyle7",
+    "style": 7,
+    "monochrome": true,
+    "sha256": "ec90d20f5858f7284b6a0a8c6ebde871f06d93fc5a6470313c83eeeb2a0534a7"
+  },
+  {
+    "resource": "ChatGiftBearStyle8",
+    "style": 8,
+    "monochrome": false,
+    "sha256": "907e75b2c25453311a009160780d1b531527991214a7f722fd4ce638fd3769b2"
+  },
+  {
+    "resource": "ChatGiftBearStyle9",
+    "style": 9,
+    "monochrome": false,
+    "sha256": "921362ec9bd8870734e1a688020eb0a86bf8dfc43ea50851ea37d74e9656aa4b"
+  },
+  {
+    "resource": "ChatGiftBearStyle10",
+    "style": 10,
+    "monochrome": false,
+    "sha256": "53f83f9c40b838f016a903ccffd0ad11cd795f4f00b8b8202c7c0ffffa1e1b3e"
+  },
+  {
+    "resource": "ChatGiftBearStyle11",
+    "style": 11,
+    "monochrome": false,
+    "sha256": "433c8e1010bf99d631c7c492b9202bbdaab738bdbf760ad9fcbb9fd6543bf580"
+  },
+  {
+    "resource": "ChatGiftBearStyle12",
+    "style": 12,
+    "monochrome": false,
+    "sha256": "035cb96baa69e13913c132b684587421f4fca1049c7cf0abcccf08b3472fc51b"
+  },
+  {
+    "resource": "ChatGiftBearStyle13",
+    "style": 13,
+    "monochrome": false,
+    "sha256": "818694e5ab4fe18998d1a8c3432b3342fa03d6c0f6209ea0157935221baa54bb"
+  },
+  {
+    "resource": "ChatGiftBearStyle14",
+    "style": 14,
+    "monochrome": false,
+    "sha256": "773765b1a01a636099cdb09a8344b280d9fab0f74462e54b76c0a5bd340d672d"
+  },
+  {
+    "resource": "ChatGiftBearStyle15",
+    "style": 15,
+    "monochrome": false,
+    "sha256": "cf3941f17cd777a0dc160a3b25aba30ea4ee90f29e7de3f49f62fd2023b8de88"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle0",
+    "style": 0,
+    "monochrome": true,
+    "sha256": "01e9209e68f94e9b2e4b33b4bd7bd370b051883413b23db097741c8255867da9"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle1",
+    "style": 1,
+    "monochrome": true,
+    "sha256": "3b4287199667346ce548fa5e851eee3c810e9ec19f72ca1ef41835c5eabe77b8"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle2",
+    "style": 2,
+    "monochrome": true,
+    "sha256": "d6907a83d1a7765a3e538dab7ca455c970d980f1d430edddbdee70ffba095d53"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle3",
+    "style": 3,
+    "monochrome": true,
+    "sha256": "794ecc2ea8f6ce8d1de506c732aa5f169911ffbf5a5e8f7d45f60af843e51bbd"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle4",
+    "style": 4,
+    "monochrome": true,
+    "sha256": "152a632279106a6da1e082671d454bc480c943aec92621b431867096ac431b1a"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle5",
+    "style": 5,
+    "monochrome": true,
+    "sha256": "6976d3b7b4691104e37f6df36d9b7349ba912d84585f5addcd1044a05a636ebf"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle6",
+    "style": 6,
+    "monochrome": true,
+    "sha256": "0e0ee636a6445ec1562b51d405188e9e8e636a9e1a62343ad8f1c92862e6adb3"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle7",
+    "style": 7,
+    "monochrome": true,
+    "sha256": "59a081a0b225b5acfceebcdbc592957c20673af2d8141cf320209f7ccf10d72f"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle8",
+    "style": 8,
+    "monochrome": false,
+    "sha256": "a3c8aa487cca9c6e689abfd7f62e97a7596fe87629daf681f6000fd563b24d5d"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle9",
+    "style": 9,
+    "monochrome": false,
+    "sha256": "8a131d53f329254a80ab775ab2bf27cacd8b500b5828435742c823d58338f850"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle10",
+    "style": 10,
+    "monochrome": false,
+    "sha256": "06df3f951c84a5f5ed9b0d7282f927faec9aacd7b784365580f86faa1b9d589c"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle11",
+    "style": 11,
+    "monochrome": false,
+    "sha256": "1a073ed0f95ec1b61b394c4645d43bb994ce5debe2e1080af3f62979f78a783d"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle12",
+    "style": 12,
+    "monochrome": false,
+    "sha256": "75ce95b4d40437cac5b6fcd9c5bea354ee15f7e2c40664e13df29b97be84f2fc"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle13",
+    "style": 13,
+    "monochrome": false,
+    "sha256": "0cb43be03d549c37ab2e75443f3ed877f6ff66cea4cbb585417ca9be3ead68c8"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle14",
+    "style": 14,
+    "monochrome": false,
+    "sha256": "9d851cdd61574b086f090063699cebbc4d9eea925078610c80d8110b5dde7650"
+  },
+  {
+    "resource": "ChatGiftGrinchStyle15",
+    "style": 15,
+    "monochrome": false,
+    "sha256": "6e3843faf9c27ae5991ed0b97bdf43d3d9d17aa6483a91fe244cc0a632bc59b3"
+  }
+]

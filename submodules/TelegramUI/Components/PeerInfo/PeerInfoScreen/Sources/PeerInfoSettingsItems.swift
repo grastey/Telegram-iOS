@@ -247,6 +247,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         interaction.openSettings(.chatFolders)
     }))
     
+    let snowNames = ["Выкл.", "Лёгкий", "Средний", "Сильный"]
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 106, label: .text(snowNames[GhostGramSnowSettings.intensity(accountId: context.account.peerId.toInt64())]), text: "Снег в чатах", icon: PresentationResourcesSettings.chatFolders, action: {
+        interaction.openSettings(.ghostGramSnow)
+    }))
     let streaksEnabled = GhostGramStreakSettings.isEnabled(accountId: context.account.peerId.toInt64())
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 105, label: .text(streaksEnabled ? "Вкл." : "Выкл."), text: "Огоньки GhostGram", icon: PresentationResourcesSettings.chatFolders, action: {
         interaction.openSettings(.ghostGramStreaks)

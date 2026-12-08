@@ -7,6 +7,8 @@ on:
     branches:
       - demo-local-gifts
       - freddy-chat-animation
+      - ghostgram-ios-streaks
+      - ghostgram-newyear-review
 permissions:
   contents: read
 jobs:
@@ -18,6 +20,25 @@ jobs:
       - name: Test local Freddy command
         run: |
           python3 demo-tests/chat-gift-assets-test.py
+          mkdir -p "$RUNNER_TEMP/freddy"
+          python3 demo-tests/newyear-assets-test.py
+          cp demo-tests/newyear-main.swift "$RUNNER_TEMP/freddy/main.swift"
+          swiftc submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramBearStyle.swift submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramSnowSettings.swift "$RUNNER_TEMP/freddy/main.swift" -o "$RUNNER_TEMP/freddy/newyear-tests"
+          "$RUNNER_TEMP/freddy/newyear-tests"
+          swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyCommand.swift
+          swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyGift.swift
+          swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramBearStyle.swift
+          swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramSnowSettings.swift
+          swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
+          swiftc -frontend -parse submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoData.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenSettingsActions.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoSettingsItems.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/PeerInfoGiftsPaneNode.swift
+          swiftc -frontend -parse submodules/WallpaperBackgroundNode/Sources/GhostGramSnowView.swift
+          swiftc -frontend -parse submodules/WallpaperBackgroundNode/Sources/WallpaperBackgroundNode.swift
           mkdir -p "$RUNNER_TEMP/freddy"
           cp demo-tests/freddy-main.swift "$RUNNER_TEMP/freddy/main.swift"
           swiftc submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyCommand.swift "$RUNNER_TEMP/freddy/main.swift" -o "$RUNNER_TEMP/freddy/tests"

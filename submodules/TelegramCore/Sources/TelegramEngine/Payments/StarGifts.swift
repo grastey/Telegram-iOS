@@ -1396,6 +1396,11 @@ func managedStarGiftsUpdates(postbox: Postbox, network: Network, accountPeerId: 
 }
 
 func _internal_convertStarGift(account: Account, reference: StarGiftReference) -> Signal<Never, NoError> {
+    if GhostGramLocalGifts.gift(accountId: account.peerId.toInt64(), reference: reference) != nil {
+        GhostGramLocalGifts.remove(accountId: account.peerId.toInt64(), reference: reference)
+        return .complete()
+    }
+
     return account.postbox.transaction { transaction in
         return reference.apiStarGiftReference(transaction: transaction)
     }
@@ -1429,6 +1434,11 @@ func _internal_convertStarGift(account: Account, reference: StarGiftReference) -
 }
 
 func _internal_deleteStarGift(account: Account, reference: StarGiftReference) -> Signal<Never, NoError> {
+    if GhostGramLocalGifts.gift(accountId: account.peerId.toInt64(), reference: reference) != nil {
+        GhostGramLocalGifts.remove(accountId: account.peerId.toInt64(), reference: reference)
+        return .complete()
+    }
+
     return account.postbox.transaction { transaction in
         return reference.apiStarGiftReference(transaction: transaction)
     }
@@ -1468,6 +1478,10 @@ func _internal_deleteStarGift(account: Account, reference: StarGiftReference) ->
 }
 
 func _internal_updateStarGiftAddedToProfile(account: Account, reference: StarGiftReference, added: Bool) -> Signal<Never, NoError> {
+    if GhostGramLocalGifts.gift(accountId: account.peerId.toInt64(), reference: reference) != nil {
+        GhostGramLocalGifts.setDisplayed(accountId: account.peerId.toInt64(), reference: reference, displayed: added)
+        return .complete()
+    }
     var flags: Int32 = 0
     if !added {
         flags |= (1 << 0)
@@ -1981,7 +1995,27 @@ private final class ProfileGiftsContextImpl {
     private var filteredDataState: ProfileGiftsContext.State.DataState = .ready(canLoadMore: true, nextOffset: nil)
     
     private var notificationsEnabled: Bool?
-    
+    private var localGifts: [ProfileGiftsContext.State.StarGift] = []
+    private let localDisposable = MetaDisposable()
+    private var localObserver: NSObjectProtocol?
+    private func refreshLocalGifts() {
+        guard self.collectionId == nil else { return }
+        let accountId = self.account.peerId.toInt64()
+        let ownerId = self.peerId.toInt64()
+        self.localDisposable.set((self.account.postbox.transaction { transaction in
+            return GhostGramLocalGifts.gifts(accountId: accountId, ownerId: ownerId, transaction: transaction)
+        } |> deliverOn(self.queue)).start(next: { [weak self] gifts in
+            guard let self else { return }
+            GhostGramLocalGifts.restoreResources(account: self.account, gifts: gifts)
+            self.localGifts = gifts
+            self.pushState()
+            for gift in gifts {
+                if let reference = gift.reference, let text = gift.text, !FreddyCommand.captionEmojiTokens(text).isEmpty {
+                    GhostGramLocalGifts.resolveCaption(account: self.account, reference: reference)
+                }
+            }
+        }))
+    }
     var _state: ProfileGiftsContext.State?
     private let stateValue = Promise<ProfileGiftsContext.State>()
     var state: Signal<ProfileGiftsContext.State, NoError> {
@@ -2004,7 +2038,11 @@ private final class ProfileGiftsContextImpl {
         self.sorting = sorting
         self.filter = filter
         self.limit = limit
-        
+        self.localObserver = NotificationCenter.default.addObserver(forName: GhostGramLocalGifts.changed, object: nil, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { [weak self] in self?.refreshLocalGifts() }
+        }
+        self.refreshLocalGifts()
         self.loadMore()
     }
     
@@ -2012,6 +2050,8 @@ private final class ProfileGiftsContextImpl {
         self.disposable.dispose()
         self.cacheDisposable.dispose()
         self.actionDisposable.dispose()
+        self.localDisposable.dispose()
+        if let observer = self.localObserver { NotificationCenter.default.removeObserver(observer) }
     }
     
     func reload() {
@@ -2240,6 +2280,7 @@ private final class ProfileGiftsContextImpl {
     }
     
     func updateStarGiftPinnedToTop(reference: StarGiftReference, pinnedToTop: Bool) {
+        if GhostGramLocalGifts.gift(accountId: self.account.peerId.toInt64(), reference: reference) != nil { return }
         var pinnedGifts = self.gifts.filter { $0.pinnedToTop }
         var saveToProfile = false
         if var gift = self.gifts.first(where: { $0.reference == reference }) {
@@ -2388,6 +2429,11 @@ private final class ProfileGiftsContextImpl {
     }
         
     func convertStarGift(reference: StarGiftReference) {
+        if GhostGramLocalGifts.gift(accountId: self.account.peerId.toInt64(), reference: reference) != nil {
+            GhostGramLocalGifts.remove(accountId: self.account.peerId.toInt64(), reference: reference)
+            self.refreshLocalGifts()
+            return
+        }
         self.actionDisposable.set(
             _internal_convertStarGift(account: self.account, reference: reference).startStrict()
         )
@@ -2400,6 +2446,11 @@ private final class ProfileGiftsContextImpl {
     }
     
     func deleteStarGift(reference: StarGiftReference) {
+        if GhostGramLocalGifts.gift(accountId: self.account.peerId.toInt64(), reference: reference) != nil {
+            GhostGramLocalGifts.remove(accountId: self.account.peerId.toInt64(), reference: reference)
+            self.refreshLocalGifts()
+            return
+        }
         self.actionDisposable.set(
             _internal_deleteStarGift(account: self.account, reference: reference).startStrict()
         )
@@ -2762,14 +2813,20 @@ private final class ProfileGiftsContextImpl {
     private func pushState() {
         let useMainData = (self.filter == .All && self.sorting == .date) || self.filteredCount == nil
         
-        let effectiveGifts = useMainData ? self.gifts : self.filteredGifts
-        let effectiveCount = useMainData ? self.count : self.filteredCount
+        let local = self.localGifts.filter { gift in
+            let visible = gift.savedToProfile ? self.filter.contains(.displayed) : self.filter.contains(.hidden)
+            guard visible else { return false }
+            if case .unique = gift.gift { return self.filter.contains(.unique) }
+            return GhostGramLocalGifts.canUpgrade(gift.gift) ? self.filter.contains(.limitedUpgradable) : self.filter.contains(.unlimited)
+        }
+        let effectiveGifts = local + (useMainData ? self.gifts : self.filteredGifts)
+        let effectiveCount = (useMainData ? self.count : self.filteredCount).map { $0 + Int32(local.count) } ?? Int32(local.count)
         let effectiveDataState = useMainData ? self.dataState : self.filteredDataState
         
         let state = ProfileGiftsContext.State(
             filter: self.filter,
             sorting: self.sorting,
-            gifts: self.gifts,
+            gifts: self.localGifts + self.gifts,
             filteredGifts: effectiveGifts,
             count: effectiveCount,
             dataState: effectiveDataState,
@@ -2957,7 +3014,7 @@ public final class ProfileGiftsContext {
                 
                 try container.encode(self.gift, forKey: .gift)
                 try container.encodeIfPresent(self.reference, forKey: .reference)
-                try container.encodeIfPresent(self.fromPeer?.id, forKey: .fromPeerId)
+                try container.encodeIfPresent(self.fromPeer?.id ?? self._fromPeerId, forKey: .fromPeerId)
                 try container.encode(self.date, forKey: .date)
                 try container.encodeIfPresent(self.text, forKey: .text)
                 try container.encodeIfPresent(self.entities, forKey: .entities)
@@ -4749,4 +4806,218 @@ func _internal_getStarGiftUpgradeAttributes(account: Account, giftId: Int64) -> 
         }
     }
     |> switchToLatest
+}
+
+
+/// Device-local gifts have their own inventory. No local reference is sent to Telegram payments.
+public enum GhostGramLocalGifts {
+    public static let changed = Notification.Name("GhostGram.localGifts.changed")
+    private struct Entry: Codable {
+        var ownerId: Int64
+        var senderId: Int64?
+        var gift: ProfileGiftsContext.State.StarGift
+        var removed: Bool
+    }
+    private static let lock = NSRecursiveLock()
+    private static var peerCache: [Int64: [Int64: EnginePeer]] = [:]
+    private static var cachedEntries: [Int64: [Entry]] = [:]
+    private static func storageKey(_ accountId: Int64) -> String { return "GhostGram.localGifts.v1.\(accountId)" }
+    private static func read(_ accountId: Int64) -> [Entry]? {
+        if let entries = cachedEntries[accountId] { return entries }
+        guard let data = UserDefaults.standard.data(forKey: storageKey(accountId)) else {
+            cachedEntries[accountId] = []
+            return []
+        }
+        guard let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return nil }
+        cachedEntries[accountId] = entries
+        return entries
+    }
+    private static func write(_ entries: [Entry], accountId: Int64) {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey(accountId))
+        cachedEntries[accountId] = entries
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+    private static func resourceURL(accountId: Int64, resourceId: Int64) -> URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return base.appendingPathComponent("GhostGramGiftResources", isDirectory: true).appendingPathComponent(String(accountId), isDirectory: true).appendingPathComponent(String(resourceId) + ".tgs")
+    }
+    public static func rememberResource(account: Account, resourceId: Int64, data: Data) {
+        guard resourceId < 0, let url = resourceURL(accountId: account.peerId.toInt64(), resourceId: resourceId) else { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
+            if (try? Data(contentsOf: url)) != data { try data.write(to: url, options: .atomic) }
+        } catch {
+            // MediaBox still holds the current resource if durable backup is unavailable.
+        }
+    }
+    fileprivate static func restoreResources(account: Account, gifts: [ProfileGiftsContext.State.StarGift]) {
+        var restored = Set<Int64>()
+        for gift in gifts {
+            let files: [TelegramMediaFile]
+            switch gift.gift {
+            case let .generic(value): files = [value.file]
+            case let .unique(value): files = value.attributes.compactMap { attribute in
+                switch attribute {
+                case let .model(_, file, _, _), let .pattern(_, file, _): return file
+                default: return nil
+                }
+            }
+            }
+            for file in files {
+                guard let resource = file.resource as? LocalFileMediaResource, resource.fileId < 0,
+                      restored.insert(resource.fileId).inserted,
+                      let url = resourceURL(accountId: account.peerId.toInt64(), resourceId: resource.fileId),
+                      let data = try? Data(contentsOf: url) else { continue }
+                account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
+            }
+        }
+    }
+    public static func isLocal(_ gift: StarGift) -> Bool {
+        switch gift {
+        case let .generic(value): return FreddyGift.isFile(value.file)
+        case let .unique(value): return value.slug.hasPrefix("GhostGramBear-") && value.id < 0
+        }
+    }
+    public static func canUpgrade(_ gift: StarGift) -> Bool {
+        guard case let .generic(value) = gift else { return false }
+        return value.id == -7102920260200 || value.id == -7102920260150 || value.id == -7102920260310
+    }
+    public static func gift(accountId: Int64, reference: StarGiftReference) -> ProfileGiftsContext.State.StarGift? {
+        lock.lock(); defer { lock.unlock() }
+        guard let entry = read(accountId)?.first(where: { $0.gift.reference == reference }) else { return nil }
+        if let senderId = entry.senderId, let peer = peerCache[accountId]?[senderId] { return entry.gift.withFromPeer(peer) }
+        return entry.gift
+    }
+    public static func owns(accountId: Int64, reference: StarGiftReference) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return read(accountId)?.contains(where: { $0.ownerId == accountId && $0.gift.reference == reference && !$0.removed }) == true
+    }
+    public static func hasGifts(accountId: Int64, ownerId: Int64) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return read(accountId)?.contains(where: { $0.ownerId == ownerId && !$0.removed && ($0.gift.savedToProfile || ownerId == accountId) }) == true
+    }
+    fileprivate static func gifts(accountId: Int64, ownerId: Int64, transaction: Transaction) -> [ProfileGiftsContext.State.StarGift] {
+        lock.lock(); defer { lock.unlock() }
+        return (read(accountId) ?? []).filter { entry in
+            entry.ownerId == ownerId && !entry.removed && (entry.gift.savedToProfile || ownerId == accountId)
+        }.map { entry in
+            let value = entry.gift
+            if let fromId = entry.senderId.map(EnginePeer.Id.init) ?? value._fromPeerId, let peer = transaction.getPeer(fromId) {
+                self.peerCache[accountId, default: [:]][fromId.toInt64()] = EnginePeer(peer)
+                return value.withFromPeer(EnginePeer(peer))
+            }
+            return value
+        }.sorted { $0.date > $1.date }
+    }
+    @discardableResult
+    public static func register(accountPeerId: EnginePeer.Id, message: EngineMessage, gift: StarGift, text: String?, entities: [MessageTextEntity]?) -> Bool {
+        guard isLocal(gift) || message.id.namespace == Namespaces.Message.Local else { return false }
+        let accountId = accountPeerId.toInt64()
+        let reference = StarGiftReference.message(messageId: message.id)
+        lock.lock(); defer { lock.unlock() }
+        if let peer = message.author { peerCache[accountId, default: [:]][peer.id.toInt64()] = peer }
+        guard var entries = read(accountId), !entries.contains(where: { $0.gift.reference == reference }) else { return false }
+        let incoming = message.flags.contains(.Incoming)
+        let ownerId = incoming ? accountId : message.id.peerId.toInt64()
+        let record = ProfileGiftsContext.State.StarGift(
+            gift: gift, reference: reference, fromPeer: message.author, date: message.timestamp,
+            text: text, entities: entities, nameHidden: false, savedToProfile: true, pinnedToTop: false,
+            convertStars: nil, canUpgrade: canUpgrade(gift), canExportDate: nil,
+            upgradeStars: nil, transferStars: nil, canTransferDate: nil, canResaleDate: nil,
+            collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false,
+            dropOriginalDetailsStars: nil, number: nil, isRefunded: false, canCraftAt: nil)
+        entries.append(Entry(ownerId: ownerId, senderId: message.author?.id.toInt64(), gift: record, removed: false))
+        write(entries, accountId: accountId)
+        return true
+    }
+    @discardableResult
+    public static func setDisplayed(accountId: Int64, reference: StarGiftReference, displayed: Bool) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard var entries = read(accountId), let i = entries.firstIndex(where: { $0.gift.reference == reference && $0.ownerId == accountId && !$0.removed }) else { return false }
+        entries[i].gift = entries[i].gift.withSavedToProfile(displayed)
+        write(entries, accountId: accountId)
+        return true
+    }
+    @discardableResult
+    public static func remove(accountId: Int64, reference: StarGiftReference) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard var entries = read(accountId), let i = entries.firstIndex(where: { $0.gift.reference == reference && $0.ownerId == accountId }) else { return false }
+        // Keep a tombstone so opening the original chat cannot resurrect a deleted gift.
+        entries[i].removed = true
+        write(entries, accountId: accountId)
+        return true
+    }
+    public static func upgrade(account: Account, reference: StarGiftReference, style: Int, modelData: Data, patternData: Data) -> ProfileGiftsContext.State.StarGift? {
+        let accountId = account.peerId.toInt64()
+        lock.lock(); defer { lock.unlock() }
+        guard var entries = read(accountId), let i = entries.firstIndex(where: { $0.ownerId == accountId && $0.gift.reference == reference && !$0.removed }), canUpgrade(entries[i].gift.gift), (0..<GhostGramBearStyle.all.count).contains(style) else { return nil }
+        let old = entries[i].gift
+        let palette = GhostGramBearStyle.all[style]
+        let backdrop = palette.monochrome ? palette : GhostGramBearStyle.all.randomElement()!
+        let grinch: Bool
+        if case let .generic(value) = old.gift { grinch = value.id == LocalCommandGift.newYearBear.id } else { grinch = false }
+        let modelDefinition = LocalCommandGift(id: -7102920270000 - Int64(style * 10) - (grinch ? 1000 : 0), title: palette.name, aliases: [], resourceName: (grinch ? "ChatGiftGrinchStyle" : "ChatGiftBearStyle") + String(style), resourceExtension: "tgs", stars: 0)
+        let patternDefinition = LocalCommandGift(id: -7102920280000, title: "Снежинки", aliases: [], resourceName: "ChatGiftBearPattern", resourceExtension: "tgs", stars: 0)
+        guard case let .generic(model) = FreddyGift.make(account: account, data: modelData, definition: modelDefinition),
+              case let .generic(pattern) = FreddyGift.make(account: account, data: patternData, definition: patternDefinition) else { return nil }
+        let number = Int32.random(in: 1...999999)
+        let uniqueId = -Int64.random(in: 7200000000000...7299999999999)
+        var attributes: [StarGift.UniqueGift.Attribute] = [
+            .model(name: palette.name, file: model.file, rarity: .permille(palette.monochrome ? 62 : 63), crafted: false),
+            .pattern(name: "Снежинки", file: pattern.file, rarity: .permille(1000)),
+            .backdrop(name: backdrop.backgroundName, id: Int32(GhostGramBearStyle.all.firstIndex(where: { $0.name == backdrop.name }) ?? style), innerColor: backdrop.inner, outerColor: backdrop.outer, patternColor: backdrop.pattern, textColor: 0xffffff, rarity: .permille(GhostGramBearStyle.all.firstIndex(where: { $0.name == backdrop.name })! < 8 ? 94 : 31))
+        ]
+        attributes.append(.originalInfo(senderPeerId: entries[i].senderId.map(EnginePeer.Id.init) ?? old._fromPeerId, recipientPeerId: account.peerId, date: old.date, text: old.text, entities: old.entities))
+        let gift = StarGift.unique(StarGift.UniqueGift(
+            id: uniqueId, giftId: old.gift.giftId, title: grinch ? "Grinch Bear" : "Teddy Bear", number: number,
+            slug: "GhostGramBear-\(-uniqueId)", owner: .peerId(account.peerId), attributes: attributes,
+            availability: .init(issued: number, total: 1000000), giftAddress: nil, resellAmounts: nil,
+            resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil,
+            valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil,
+            minOfferStars: nil, craftChancePermille: nil))
+        entries[i].gift = ProfileGiftsContext.State.StarGift(
+            gift: gift, reference: reference, fromPeer: old.fromPeer, date: old.date,
+            text: old.text, entities: old.entities, nameHidden: old.nameHidden,
+            savedToProfile: old.savedToProfile, pinnedToTop: false, convertStars: nil,
+            canUpgrade: false, canExportDate: nil, upgradeStars: nil, transferStars: nil,
+            canTransferDate: nil, canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil,
+            upgradeSeparate: false, dropOriginalDetailsStars: nil, number: number, isRefunded: false, canCraftAt: nil)
+        write(entries, accountId: accountId)
+        return entries[i].gift
+    }
+}
+
+
+extension GhostGramLocalGifts {
+    public static func resolveCaption(account: Account, reference: StarGiftReference) {
+        let accountId = account.peerId.toInt64()
+        guard let original = gift(accountId: accountId, reference: reference), let text = original.text,
+              !FreddyCommand.captionEmojiTokens(text).isEmpty else { return }
+        let _ = FreddyGift.resolveCaption(account: account, text: text, entities: original.entities ?? []).startStandalone(next: { text, entities in
+            self.lock.lock(); defer { self.lock.unlock() }
+            guard var entries = self.read(accountId), let i = entries.firstIndex(where: { $0.gift.reference == reference }), !entries[i].removed else { return }
+            let old = entries[i].gift
+            guard old.text != text || (old.entities ?? []) != entities else { return }
+            let gift: StarGift
+            if case let .unique(unique) = old.gift {
+                gift = .unique(unique.withAttributes(unique.attributes.map { attribute in
+                    if case let .originalInfo(sender, recipient, date, _, _) = attribute {
+                        return .originalInfo(senderPeerId: sender, recipientPeerId: recipient, date: date, text: text, entities: entities)
+                    }
+                    return attribute
+                }))
+            } else { gift = old.gift }
+            entries[i].gift = ProfileGiftsContext.State.StarGift(
+                gift: gift, reference: old.reference, fromPeer: old.fromPeer, date: old.date,
+                text: text, entities: entities, nameHidden: old.nameHidden, savedToProfile: old.savedToProfile,
+                pinnedToTop: old.pinnedToTop, convertStars: old.convertStars, canUpgrade: old.canUpgrade,
+                canExportDate: old.canExportDate, upgradeStars: old.upgradeStars, transferStars: old.transferStars,
+                canTransferDate: old.canTransferDate, canResaleDate: old.canResaleDate,
+                collectionIds: old.collectionIds, prepaidUpgradeHash: old.prepaidUpgradeHash,
+                upgradeSeparate: old.upgradeSeparate, dropOriginalDetailsStars: old.dropOriginalDetailsStars,
+                number: old.number, isRefunded: old.isRefunded, canCraftAt: old.canCraftAt)
+            self.write(entries, accountId: accountId)
+        })
+    }
 }

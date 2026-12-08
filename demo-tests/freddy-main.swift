@@ -24,7 +24,7 @@ check(!FreddyCommand.shouldReplaceIncoming(text: "hello /freddy", isIncoming: tr
 print("Freddy command tests passed")
 
 // Every alias selects its own artwork and fixed price; the entire remaining text is the caption.
-check(LocalCommandGift.all.count == 21)
+check(LocalCommandGift.all.count == 22)
 let allIds = LocalCommandGift.all.map { $0.id }
 check(Set(allIds).count == allIds.count)
 let allResourceIds = LocalCommandGift.all.map { $0.resourceId }
@@ -58,7 +58,7 @@ check(FreddyCommand.parse("/тедди " + String(repeating: "👨‍👩‍👧
 check(FreddyCommand.parse("/unknown") == nil)
 check(FreddyCommand.parse("/мишка привет")?.caption == "привет")
 check(FreddyCommand.parse("/мишка")?.gift.resourceName == "ChatGiftRegularBear")
-print("All 21 local gifts, aliases, captions, IDs and incoming eligibility passed")
+print("All 22 local gifts, aliases, captions, IDs and incoming eligibility passed")
 
 
 // Standard purchase prices and conversion values are separate.
@@ -106,3 +106,6 @@ print("Caption trimming, multiple animated emoji, unknown IDs, existing entities
 let unresolved = FreddyCommand.replacingCaptionEmoji(text: "привет 394298432", entityRanges: [], resolvedEmoji: [:])
 check(unresolved.text == "привет 394298432")
 check(unresolved.emoji.isEmpty)
+
+check(FreddyCommand.parse("/нгмишка привет 5267102644886853973")?.caption == "привет 5267102644886853973")
+check(FreddyCommand.parse("/НГМИШКА")?.gift == LocalCommandGift.newYearBear)

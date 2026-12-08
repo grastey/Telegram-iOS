@@ -1,4 +1,5 @@
 import Foundation
+import AppBundle
 import LottieSettings
 import UIKit
 import Display
@@ -487,6 +488,14 @@ private final class GiftViewSheetContent: CombinedComponent {
             getController: @escaping () -> ViewController?
         ) {
             self.context = context
+            let subject: GiftViewScreen.Subject = { [subject] in
+                if let arguments = subject.arguments, let reference = arguments.reference,
+                   let local = GhostGramLocalGifts.gift(accountId: context.account.peerId.toInt64(), reference: reference),
+                   GhostGramLocalGifts.owns(accountId: context.account.peerId.toInt64(), reference: reference) {
+                    return .profileGift(context.account.peerId, local)
+                }
+                return subject
+            }()
             self.subject = subject
             self.animateOut = animateOut
             self.getController = getController
@@ -567,7 +576,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     
                     if self.testUpgradeAnimation {
                         if gift.giftId != 0 {
-                            self.upgradePreviewDisposable.add((context.engine.payments.starGiftUpgradePreview(giftId: gift.giftId)
+                            self.upgradePreviewDisposable.add(((self.isLocalSubject ? Signal<StarGiftUpgradePreview?, NoError>.single(nil) : context.engine.payments.starGiftUpgradePreview(giftId: gift.giftId))
                             |> deliverOnMainQueue).start(next: { [weak self] upgradePreview in
                                 guard let self, let upgradePreview else {
                                     return
@@ -593,7 +602,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     if let releasedBy = gift.releasedBy {
                         peerIds.append(releasedBy)
                     }
-                    if arguments.canUpgrade || arguments.upgradeStars != nil || arguments.prepaidUpgradeHash != nil {
+                    if !GhostGramLocalGifts.isLocal(arguments.gift) && (arguments.canUpgrade || arguments.upgradeStars != nil || arguments.prepaidUpgradeHash != nil) {
                         self.upgradePreviewDisposable.add((context.engine.payments.starGiftUpgradePreview(giftId: gift.id)
                         |> deliverOnMainQueue).start(next: { [weak self] upgradePreview in
                             guard let self, let upgradePreview else {
@@ -1011,6 +1020,10 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
 
         func deleteGift() {
+            if let arguments = self.subject.arguments, self.isLocalSubject, let reference = arguments.reference {
+                if GhostGramLocalGifts.remove(accountId: self.context.account.peerId.toInt64(), reference: reference) { self.dismiss(animated: true) }
+                return
+            }
             guard let controller = self.getController() as? GiftViewScreen, let arguments = self.subject.arguments, let reference = arguments.reference else {
                 return
             }
@@ -1061,11 +1074,26 @@ private final class GiftViewSheetContent: CombinedComponent {
             controller.present(alertController, in: .window(.root))
         }
 
+        var isLocalSubject: Bool {
+            guard let arguments = self.subject.arguments else { return false }
+            if GhostGramLocalGifts.isLocal(arguments.gift) { return true }
+            guard let reference = arguments.reference else { return false }
+            return GhostGramLocalGifts.gift(accountId: self.context.account.peerId.toInt64(), reference: reference) != nil
+        }
         func updateSavedToProfile(_ added: Bool) {
             guard let controller = self.getController() as? GiftViewScreen, let arguments = self.subject.arguments else {
                 return
             }
             
+            if self.isLocalSubject, let reference = arguments.reference {
+                guard GhostGramLocalGifts.setDisplayed(accountId: self.context.account.peerId.toInt64(), reference: reference, displayed: added) else { return }
+                if let local = GhostGramLocalGifts.gift(accountId: self.context.account.peerId.toInt64(), reference: reference) {
+                    self.subject = .profileGift(self.context.account.peerId, local)
+                }
+                controller.profileGiftsContext?.reload()
+                self.updated(transition: .spring(duration: 0.3))
+                return
+            }
             if case let .unique(gift) = arguments.gift, self.onchainProfileDisplayState(gift) != nil {
                 let profileGiftsContext = controller.profileGiftsContext
                 let _ = (self.context.engine.payments.displayStarGift(peerId: added ? self.context.account.peerId : nil, slug: gift.slug)
@@ -1157,6 +1185,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func convertToStars() {
+            if self.isLocalSubject { return }
             guard let controller = self.getController() as? GiftViewScreen, let starsContext = context.starsContext, let arguments = self.subject.arguments, let reference = arguments.reference, let fromPeerName = arguments.fromPeerCompactName, let convertStars = arguments.convertStars, let navigationController = controller.navigationController as? NavigationController else {
                 return
             }
@@ -1274,6 +1303,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func openDropOriginalDetails() {
+            if self.isLocalSubject { return }
             guard let controller = self.getController(), let gift = self.subject.arguments?.gift, case let .unique(uniqueGift) = gift, let price = self.subject.arguments?.dropOriginalDetailsStars else {
                 return
             }
@@ -1501,6 +1531,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func shareGift() {
+            if self.isLocalSubject { return }
             guard let arguments = self.subject.arguments, case let .unique(gift) = arguments.gift, let controller = self.getController() as? GiftViewScreen else {
                 return
             }
@@ -1586,6 +1617,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
 
         func setAsGiftTheme() {
+            if self.isLocalSubject { return }
             guard let arguments = self.subject.arguments, let controller = self.getController() as? GiftViewScreen, let navigationController = controller.navigationController as? NavigationController, case let .unique(gift) = arguments.gift else {
                 return
             }
@@ -1706,6 +1738,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func craftGift() {
+            if self.isLocalSubject { return }
             guard let arguments = self.subject.arguments, let controller = self.getController() as? GiftViewScreen, case let .unique(gift) = arguments.gift else {
                 return
             }
@@ -1777,6 +1810,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func transferGift() {
+            if self.isLocalSubject { return }
             if let arguments = self.subject.arguments, case let .unique(gift) = arguments.gift, self.isMyWalletGift(gift) {
                 self.depositGift(gift)
                 return
@@ -1851,6 +1885,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func resellGift(update: Bool = false) {
+            if self.isLocalSubject { return }
             guard let arguments = self.subject.arguments, case let .unique(gift) = arguments.gift, let controller = self.getController() as? GiftViewScreen else {
                 return
             }
@@ -2095,6 +2130,11 @@ private final class GiftViewSheetContent: CombinedComponent {
                 return
             }
             
+            if GhostGramLocalGifts.isLocal(gift) {
+                let variants = self.context.sharedContext.makeGiftUpgradeVariantsScreen(context: self.context, gift: gift, crafted: false, attributes: self.localBearAttributes(), selectedAttributes: selectedAttributes, focusedAttribute: attribute)
+                controller.push(variants)
+                return
+            }
             self.giftVariantsDisposable.set((self.context.engine.payments.getStarGiftUpgradeAttributes(giftId: gift.giftId)
             |> take(1)
             |> deliverOnMainQueue).start(next: { [weak self] attributes in
@@ -2131,6 +2171,27 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func openMore() {
+            if let arguments = self.subject.arguments, self.isLocalSubject {
+                guard let controller = self.getController() as? GiftViewScreen, let reference = arguments.reference,
+                      GhostGramLocalGifts.owns(accountId: self.context.account.peerId.toInt64(), reference: reference) else { return }
+                let alert = UIAlertController(title: "Подарок", message: nil, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: arguments.savedToProfile ? "Скрыть из профиля" : "Добавить в профиль", style: .default, handler: { [weak self] _ in self?.updateSavedToProfile(!arguments.savedToProfile) }))
+                alert.addAction(UIAlertAction(title: "Удалить подарок", style: .destructive, handler: { [weak self] _ in
+                    guard let self else { return }
+                    let confirm = UIAlertController(title: "Удалить подарок?", message: "Он исчезнет из коллекции на этом устройстве. Сообщение в чате останется.", preferredStyle: .alert)
+                    confirm.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                    confirm.addAction(UIAlertAction(title: "Удалить", style: .destructive, handler: { [weak self] _ in
+                        guard let self else { return }
+                        GhostGramLocalGifts.remove(accountId: self.context.account.peerId.toInt64(), reference: reference)
+                        controller.profileGiftsContext?.reload()
+                        self.dismiss(animated: true)
+                    }))
+                    controller.present(confirm, animated: true)
+                }))
+                alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                controller.present(alert, animated: true)
+                return
+            }
             guard let controller = self.getController() as? GiftViewScreen else {
                 return
             }
@@ -2329,6 +2390,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func commitWear(_ uniqueGift: StarGift.UniqueGift) {
+            if GhostGramLocalGifts.isLocal(.unique(uniqueGift)) { return }
             self.pendingWear = true
             self.pendingTakeOff = false
             self.inWearPreview = false
@@ -2344,6 +2406,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func commitTakeOff() {
+            if self.isLocalSubject { return }
             self.pendingTakeOff = true
             self.pendingWear = false
             self.updated(transition: .spring(duration: 0.4))
@@ -2356,6 +2419,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         private func fetchUpgradeForm() {
+            if self.isLocalSubject { return }
             guard let reference = self.subject.arguments?.reference else {
                 return
             }
@@ -2379,6 +2443,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         private(set) var nextUpgradePrice: StarGiftUpgradePreview.Price?
         
         func upgradePreviewTimerTick() {
+            if self.isLocalSubject { return }
             guard let upgradePreview = self.upgradePreview, let gift = self.subject.arguments?.gift, case let .generic(gift) = gift else {
                 return
             }
@@ -2421,7 +2486,39 @@ private final class GiftViewSheetContent: CombinedComponent {
             self.updated(transition: transition)
         }
         
+        private func localBearAttributes() -> [StarGift.UniqueGift.Attribute] {
+            guard let gift = self.subject.arguments?.gift, GhostGramLocalGifts.isLocal(gift) else { return [] }
+            let grinch: Bool
+            if case let .generic(value) = gift { grinch = value.id == LocalCommandGift.newYearBear.id } else if case let .unique(value) = gift { grinch = value.giftId == LocalCommandGift.newYearBear.id } else { grinch = false }
+            var attributes: [StarGift.UniqueGift.Attribute] = []
+            for (index, style) in GhostGramBearStyle.all.enumerated() {
+                let resource = (grinch ? "ChatGiftGrinchStyle" : "ChatGiftBearStyle") + String(index)
+                if let path = getAppBundle().path(forResource: resource, ofType: "tgs"), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+                    let definition = LocalCommandGift(id: -7102920270000 - Int64(index * 10) - (grinch ? 1000 : 0), title: style.name, aliases: [], resourceName: resource, resourceExtension: "tgs", stars: 0)
+                    if case let .generic(model) = FreddyGift.make(account: self.context.account, data: data, definition: definition) {
+                        attributes.append(.model(name: style.name, file: model.file, rarity: .permille(style.monochrome ? 62 : 63), crafted: false))
+                    }
+                }
+                attributes.append(.backdrop(name: style.backgroundName, id: Int32(index), innerColor: style.inner, outerColor: style.outer, patternColor: style.pattern, textColor: 0xffffff, rarity: .permille(63)))
+            }
+            if let path = getAppBundle().path(forResource: "ChatGiftBearPattern", ofType: "tgs"), let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+                let definition = LocalCommandGift(id: -7102920280000, title: "Снежинки", aliases: [], resourceName: "ChatGiftBearPattern", resourceExtension: "tgs", stars: 0)
+                if case let .generic(pattern) = FreddyGift.make(account: self.context.account, data: data, definition: definition) {
+                    attributes.append(.pattern(name: "Снежинки", file: pattern.file, rarity: .permille(1000)))
+                }
+            }
+            return attributes
+        }
         func requestUpgradePreview() {
+            if let arguments = self.subject.arguments, GhostGramLocalGifts.canUpgrade(arguments.gift) {
+                guard let reference = arguments.reference, GhostGramLocalGifts.owns(accountId: self.context.account.peerId.toInt64(), reference: reference) else { return }
+                let attributes = self.localBearAttributes()
+                guard attributes.contains(where: { $0.attributeType == .model }) else { return }
+                self.upgradePreview = StarGiftUpgradePreview(attributes: attributes, prices: [], nextPrices: [])
+                self.inUpgradePreview = true
+                self.updated(transition: .spring(duration: 0.4))
+                return
+            }
             if let _ = self.upgradePreview {
                 self.context.starsContext?.load(force: false)
                 
@@ -2593,6 +2690,24 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func commitUpgrade() {
+            if self.isLocalSubject && !self.testUpgradeAnimation, let gift = self.subject.arguments?.gift, !GhostGramLocalGifts.canUpgrade(gift) { return }
+            if let arguments = self.subject.arguments, GhostGramLocalGifts.canUpgrade(arguments.gift) {
+                guard !self.inProgress, let reference = arguments.reference,
+                      GhostGramLocalGifts.owns(accountId: self.context.account.peerId.toInt64(), reference: reference) else { return }
+                var generator = SystemRandomNumberGenerator()
+                let index = GhostGramBearStyle.roll(using: &generator)
+                let grinch: Bool
+                if case let .generic(value) = arguments.gift { grinch = value.id == LocalCommandGift.newYearBear.id } else { grinch = false }
+                let resource = (grinch ? "ChatGiftGrinchStyle" : "ChatGiftBearStyle") + String(index)
+                guard let path = getAppBundle().path(forResource: resource, ofType: "tgs"), let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+                      let patternPath = getAppBundle().path(forResource: "ChatGiftBearPattern", ofType: "tgs"), let patternData = try? Data(contentsOf: URL(fileURLWithPath: patternPath)),
+                      let result = GhostGramLocalGifts.upgrade(account: self.context.account, reference: reference, style: index, modelData: data, patternData: patternData) else { return }
+                self.subject = .profileGift(self.context.account.peerId, result)
+                self.testUpgradeAnimation = true
+                self.commitUpgrade()
+                self.testUpgradeAnimation = false
+                return
+            }
             let duration = Double.random(in: 0.85 ..< 2.25)
             let firstFraction = Double.random(in: 0.2 ..< 0.4)
             let secondFraction = Double.random(in: 0.2 ..< 0.4)
@@ -3194,12 +3309,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             
             let state = context.state
             let subject = state.subject
-            let isFreddy: Bool
-            if let arguments = subject.arguments, case let .generic(gift) = arguments.gift {
-                isFreddy = FreddyGift.isFile(gift.file)
-            } else {
-                isFreddy = false
-            }
+            let isFreddy = state.isLocalSubject
 
             let canCopyGiftMessageText: Bool
             if case let .message(message) = subject {
@@ -3457,7 +3567,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             }
                                     
             var originY: CGFloat = 0.0
-            let displaysHeaderButtons = isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift
+            let displaysHeaderButtons = !isFreddy && (isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift)
             let headerButtonHeight: CGFloat = 58.0
             let headerButtonsBottomInset: CGFloat = 16.0
                         
@@ -5665,6 +5775,17 @@ private final class GiftViewSheetContent: CombinedComponent {
                                 state.dismiss(animated: true)
                             }
                         })
+            } else if let arguments = subject.arguments, isFreddy, !state.inUpgradePreview, !state.inProgress, !state.canSkip {
+                let owned = arguments.reference.map { GhostGramLocalGifts.owns(accountId: component.context.account.peerId.toInt64(), reference: $0) } ?? false
+                let upgrade = owned && GhostGramLocalGifts.canUpgrade(arguments.gift)
+                let title = owned ? (upgrade ? "Улучшить мишку" : (arguments.savedToProfile ? "Скрыть из профиля" : "Добавить в профиль")) : "Закрыть"
+                buttonComponent = ButtonComponent(background: buttonBackground,
+                    content: AnyComponentWithIdentity(id: AnyHashable("localGift"), component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: title, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))),
+                    isEnabled: !state.inProgress, displaysProgress: state.inProgress, action: { [weak state] in
+                        if !owned { state?.dismiss(animated: true) }
+                        else if upgrade { state?.requestUpgradePreview() }
+                        else { state?.updateSavedToProfile(!arguments.savedToProfile) }
+                    })
             } else if state.canSkip {
                 buttonComponent = ButtonComponent(
                         background: buttonBackground,
@@ -6198,7 +6319,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             ))
             
             var rightControlItems: [GlassControlGroupComponent.Item] = []
-            if uniqueGift != nil && !showWearPreview && !isDismantled {
+            if (uniqueGift != nil || isFreddy) && !showWearPreview && !isDismantled {
                 if let _ = component.subject.arguments?.canCraftDate {
                     rightControlItems.append(GlassControlGroupComponent.Item(
                         id: AnyHashable("craft"),
@@ -6223,7 +6344,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     }
                 ))
             }
-            if uniqueGift == nil && !showUpgradePreview && state.canDeleteGift {
+            if uniqueGift == nil && !isFreddy && !showUpgradePreview && state.canDeleteGift {
                 rightControlItems.append(GlassControlGroupComponent.Item(
                     id: AnyHashable("more"),
                     content: .animation("anim_morewide"),
@@ -6872,7 +6993,7 @@ public class GiftViewScreen: ViewControllerComponentContainer {
                     case let .starGift(gift, convertStars, text, entities, nameHidden, savedToProfile, converted, upgraded, canUpgrade, upgradeStars, isRefunded, _, upgradeMessageId, peerId, senderId, savedId, prepaidUpgradeHash, giftMessageId, upgradeSeparate, _, toPeerId, number):
                         var reference: StarGiftReference?
                         if case let .generic(genericGift) = gift, FreddyGift.isFile(genericGift.file) {
-                            reference = nil
+                            reference = .message(messageId: message.id)
                         } else if let peerId, let giftMessageId {
                             reference = .message(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: giftMessageId))
                         } else if let peerId, let savedId {

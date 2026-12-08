@@ -1596,7 +1596,7 @@ func peerInfoScreenData(
                 if isMyProfile {
                     availablePanes?.insert(.stories, at: 0)
                     if availablePanes != nil, profileGiftsContext != nil, let cachedData = peerView.cachedData as? CachedUserData {
-                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                        if (cachedData.starGiftsCount ?? 0) > 0 || GhostGramLocalGifts.hasGifts(accountId: context.account.peerId.toInt64(), ownerId: peerView.peerId.toInt64()) {
                             availablePanes?.insert(.gifts, at: 1)
                         }
                     }
@@ -1609,7 +1609,7 @@ func peerInfoScreenData(
                     }
                     
                     if availablePanes != nil, profileGiftsContext != nil, let cachedData = peerView.cachedData as? CachedUserData, peerView.peerId != context.account.peerId {
-                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                        if (cachedData.starGiftsCount ?? 0) > 0 || GhostGramLocalGifts.hasGifts(accountId: context.account.peerId.toInt64(), ownerId: peerView.peerId.toInt64()) {
                             availablePanes?.insert(.gifts, at: hasStories ? 1 : 0)
                         }
                     }
@@ -1949,7 +1949,7 @@ func peerInfoScreenData(
                     }
                     
                     if availablePanes != nil, let cachedData = peerView.cachedData as? CachedChannelData {
-                        if (cachedData.starGiftsCount ?? 0) > 0 || (profileGiftsState.count ?? 0) > 0 || forceHasGifts {
+                        if (cachedData.starGiftsCount ?? 0) > 0 || (profileGiftsState.count ?? 0) > 0 || forceHasGifts || GhostGramLocalGifts.hasGifts(accountId: context.account.peerId.toInt64(), ownerId: peerId.toInt64()) {
                             availablePanes?.insert(.gifts, at: hasStories ? 1 : 0)
                         }
                     }

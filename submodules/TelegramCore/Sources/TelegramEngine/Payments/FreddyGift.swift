@@ -76,8 +76,8 @@ public enum FreddyGift {
         let entities = captionEntities(commandText: raw.text, entities: originalEntities)
         let action = TelegramMediaAction(action: .starGift(
             gift: gift, convertStars: command.gift.convertStars, text: caption, entities: caption == nil ? nil : entities,
-            nameHidden: false, savedToProfile: false, converted: false, upgraded: false,
-            canUpgrade: false, upgradeStars: nil, isRefunded: false, isPrepaidUpgrade: false,
+            nameHidden: false, savedToProfile: true, converted: false, upgraded: false,
+            canUpgrade: GhostGramLocalGifts.canUpgrade(gift), upgradeStars: nil, isRefunded: false, isPrepaidUpgrade: false,
             upgradeMessageId: nil, peerId: nil, senderId: raw.author?.id, savedId: nil,
             prepaidUpgradeHash: nil, giftMessageId: nil, upgradeSeparate: false,
             isAuctionAcquired: false, toPeerId: accountPeerId, number: nil
@@ -86,6 +86,7 @@ public enum FreddyGift {
     }
 
     public static func make(account: Account, data: Data, definition: LocalCommandGift = .freddy) -> StarGift {
+        GhostGramLocalGifts.rememberResource(account: account, resourceId: definition.resourceId, data: data)
         let resource = LocalFileMediaResource(fileId: definition.resourceId)
         account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
         let file = TelegramMediaFile(

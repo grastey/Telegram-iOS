@@ -6,7 +6,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 manifest = json.loads((root / 'demo-tests/chat-gifts-manifest.json').read_text(encoding='utf-8'))
 registry = (root / 'submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyCommand.swift').read_text(encoding='utf-8')
-assert len(manifest) == 20
+assert len(manifest) == 21
 assert len({entry['resource'] for entry in manifest}) == len(manifest)
 for entry in manifest:
     path = root / 'submodules/TelegramUI/Resources' / (entry['resource'] + '.tgs')
@@ -33,4 +33,4 @@ bubble = (root / 'submodules/TelegramUI/Components/Chat/ChatMessageGiftBubbleCon
 assert 'text = giftText' in bubble
 assert 'Int32(clamping: gift.convertStars)' in bubble
 assert 'item.controllerInteraction.animateDiceSuccess(false, true)' in bubble
-print('PASS: 20 TGS payloads, resources, per-gift caches, prices, captions, confetti hooks')
+print('PASS: 21 TGS payloads, resources, per-gift caches, prices, captions, confetti hooks')

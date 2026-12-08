@@ -293,6 +293,20 @@ extension PeerInfoScreenNode {
                 return
             }
             self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: url, forceExternal: !url.hasPrefix("tg://") && !url.contains("?start="), presentationData: self.context.sharedContext.currentPresentationData.with({$0}), navigationController: controller.navigationController as? NavigationController, dismissInput: {})
+        case .ghostGramSnow:
+            guard let controller = self.controller else { return }
+            let accountId = self.context.account.peerId.toInt64()
+            let intensity = GhostGramSnowSettings.intensity(accountId: accountId)
+            let alert = UIAlertController(title: "Снег в чатах", message: "Интенсивность снега на фоне всех чатов. При уменьшении движения в iOS снег приостанавливается.", preferredStyle: .alert)
+            for (index, title) in ["Выключить", "Лёгкий", "Средний", "Сильный"].enumerated() {
+                alert.addAction(UIAlertAction(title: (index == intensity ? "✓ " : "") + title, style: .default, handler: { [weak self] _ in
+                    GhostGramSnowSettings.setIntensity(index, accountId: accountId)
+                    guard let self else { return }
+                    self.updatePresentationData(self.presentationData)
+                }))
+            }
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            controller.present(alert, animated: true)
         case .ghostGramStreaks:
             guard let controller = self.controller else { return }
             let accountId = self.context.account.peerId.toInt64()

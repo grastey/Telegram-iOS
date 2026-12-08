@@ -170,6 +170,7 @@ enum PeerInfoSettingsSection {
     case devices
     case chatFolders
     case ghostGramStreaks
+    case ghostGramSnow
     case notificationsAndSounds
     case privacyAndSecurity
     case passwordSetup

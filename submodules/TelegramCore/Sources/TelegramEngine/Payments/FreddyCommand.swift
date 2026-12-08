@@ -9,6 +9,15 @@ public struct LocalCommandGift: Equatable {
     public let resourceExtension: String
     public let stars: Int64
 
+    public init(id: Int64, title: String, aliases: [String], resourceName: String, resourceExtension: String, stars: Int64) {
+        self.id = id
+        self.title = title
+        self.aliases = aliases
+        self.resourceName = resourceName
+        self.resourceExtension = resourceExtension
+        self.stars = stars
+    }
+
     public var isStandard: Bool { return self.resourceName.hasPrefix("ChatGiftRegular") }
     public var convertStars: Int64 {
         guard self.isStandard else { return self.stars }
@@ -25,7 +34,9 @@ public struct LocalCommandGift: Equatable {
     public var mimeType: String { return self.resourceExtension == "tgs" ? "application/x-tgsticker" : "video/webm" }
 
     public static let freddy = LocalCommandGift(id: -7102920260060, title: "Freddy · Halloween", aliases: ["/freddy", "/halloween", "/фреди", "/фредди"], resourceName: "FreddyHalloween60", resourceExtension: "webm", stars: 43)
+    public static let newYearBear = LocalCommandGift(id: -7102920260310, title: "Новогодний мишка", aliases: ["/нгмишка"], resourceName: "ChatGiftGrinchBear", resourceExtension: "tgs", stars: 50)
     public static let all: [LocalCommandGift] = [
+        newYearBear,
         freddy,
         LocalCommandGift(id: -7102920260100, title: "Кибертрак", aliases: ["/кибертрак", "/cybertruck"], resourceName: "ChatGiftCybertruck", resourceExtension: "tgs", stars: 5000),
         LocalCommandGift(id: -7102920260110, title: "Молоток", aliases: ["/молоток", "/hammer"], resourceName: "ChatGiftHammer", resourceExtension: "tgs", stars: 500),

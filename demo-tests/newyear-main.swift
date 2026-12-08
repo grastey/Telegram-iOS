@@ -1,0 +1,40 @@
+import Foundation
+
+struct SeededGenerator: RandomNumberGenerator {
+    var state: UInt64 = 827123
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58476D1CE4E5B9
+        value = (value ^ (value >> 27)) &* 0x94D049BB133111EB
+        return value ^ (value >> 31)
+    }
+}
+precondition(GhostGramBearStyle.all.count == 16)
+precondition(GhostGramBearStyle.all.filter { $0.monochrome }.count == 8)
+precondition(Set(GhostGramBearStyle.all.map { $0.name }).count == 16)
+var random = SeededGenerator()
+var monochromes = 0
+var seen = Set<Int>()
+for _ in 0..<20000 {
+    let index = GhostGramBearStyle.roll(using: &random)
+    precondition(GhostGramBearStyle.all.indices.contains(index))
+    seen.insert(index)
+    if GhostGramBearStyle.all[index].monochrome { monochromes += 1 }
+}
+precondition(seen.count == 16)
+precondition((9500...10500).contains(monochromes))
+let first: Int64 = -999001
+let second: Int64 = -999002
+GhostGramSnowSettings.setIntensity(2, accountId: first)
+GhostGramSnowSettings.setIntensity(1, accountId: second)
+precondition(GhostGramSnowSettings.intensity(accountId: first) == 2)
+precondition(GhostGramSnowSettings.intensity(accountId: second) == 1)
+GhostGramSnowSettings.setIntensity(999, accountId: first)
+precondition(GhostGramSnowSettings.intensity(accountId: first) == 3)
+GhostGramSnowSettings.setIntensity(-2, accountId: first)
+precondition(GhostGramSnowSettings.intensity(accountId: first) == 0)
+precondition(GhostGramSnowSettings.intensity(accountId: second) == 1)
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(first)")
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(second)")
+print("PASS: all 16 models, 50% monochrome distribution, bounded per-account snow settings")

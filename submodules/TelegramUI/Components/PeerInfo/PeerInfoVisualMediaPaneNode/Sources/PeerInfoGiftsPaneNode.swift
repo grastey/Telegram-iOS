@@ -989,6 +989,35 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, UIScr
             profileGifts = self.profileGifts
         }
         
+        if let reference = gift.reference, GhostGramLocalGifts.gift(accountId: self.context.account.peerId.toInt64(), reference: reference) != nil {
+            guard self.peerId == self.context.account.peerId else { return }
+            let localItems: [ContextMenuItem] = [
+                .action(ContextMenuActionItem(text: gift.savedToProfile ? "Скрыть из профиля" : "Добавить в профиль", icon: { _ in nil }, action: { [weak self] controller, _ in
+                    controller?.dismiss(completion: { [weak self] in
+                        guard let self else { return }
+                        GhostGramLocalGifts.setDisplayed(accountId: self.context.account.peerId.toInt64(), reference: reference, displayed: !gift.savedToProfile)
+                    })
+                })),
+                .action(ContextMenuActionItem(text: "Удалить подарок", textColor: .destructive, icon: { _ in nil }, action: { [weak self] controller, _ in
+                    controller?.dismiss(completion: { [weak self] in
+                        guard let self else { return }
+                        let alert = UIAlertController(title: "Удалить подарок?", message: "Он исчезнет из коллекции на этом устройстве. Сообщение в чате останется.", preferredStyle: .alert)
+                        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+                        alert.addAction(UIAlertAction(title: "Удалить", style: .destructive, handler: { [weak self] _ in
+                            guard let self else { return }
+                            GhostGramLocalGifts.remove(accountId: self.context.account.peerId.toInt64(), reference: reference)
+                        }))
+                        self.parentController?.present(alert, animated: true)
+                    })
+                }))
+            ]
+            let preview = GiftContextPreviewController(context: self.context, gift: gift)
+            let menu = makeContextController(context: self.context, presentationData: presentationData,
+                source: .controller(ContextControllerContentSourceImpl(controller: preview, sourceView: view)),
+                items: .single(ContextController.Items(content: .list(localItems))), gesture: gesture)
+            self.parentController?.presentInGlobalOverlay(menu)
+            return
+        }
         var items: [ContextMenuItem] = []
         if canManage {
             items.append(.action(ContextMenuActionItem(text: strings.PeerInfo_Gifts_Context_AddToCollection, textLayout: .twoLinesMax, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Peer Info/Gifts/AddToCollection"), color: theme.contextMenu.primaryColor) }, action: { [weak self] c, f in

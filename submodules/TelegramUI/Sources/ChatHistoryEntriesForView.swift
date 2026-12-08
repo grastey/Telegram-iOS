@@ -161,6 +161,24 @@ func chatHistoryEntriesForView(
             }
             if let incomingFreddyGift {
                 message = FreddyGift.incomingMessage(EngineMessage(message), gift: incomingFreddyGift, accountPeerId: context.account.peerId)._asMessage()
+                let originalEntities = entry.message.attributes.compactMap { ($0 as? TextEntitiesMessageAttribute)?.entities }.flatMap { $0 }
+                if GhostGramLocalGifts.register(accountPeerId: context.account.peerId, message: EngineMessage(message), gift: incomingFreddyGift, text: command.caption, entities: FreddyGift.captionEntities(commandText: entry.message.text, entities: originalEntities)) {
+                    GhostGramLocalGifts.resolveCaption(account: context.account, reference: .message(messageId: message.id))
+                }
+            }
+        }
+        if DemoWallet.isEnabled, message.id.namespace == Namespaces.Message.Local,
+           let action = message.media.first(where: { $0 is TelegramMediaAction }) as? TelegramMediaAction,
+           case let .starGift(gift, _, text, entities, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = action.action {
+            if GhostGramLocalGifts.register(accountPeerId: context.account.peerId, message: EngineMessage(message), gift: gift, text: text, entities: entities) {
+                GhostGramLocalGifts.resolveCaption(account: context.account, reference: .message(messageId: message.id))
+            }
+        }
+        if DemoWallet.isEnabled, message.id.namespace == Namespaces.Message.Local,
+           let action = message.media.first(where: { $0 is TelegramMediaAction }) as? TelegramMediaAction,
+           case let .starGiftUnique(gift, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, text, entities, _) = action.action {
+            if GhostGramLocalGifts.register(accountPeerId: context.account.peerId, message: EngineMessage(message), gift: gift, text: text, entities: entities) {
+                GhostGramLocalGifts.resolveCaption(account: context.account, reference: .message(messageId: message.id))
             }
         }
         var isRead = entry.isRead
