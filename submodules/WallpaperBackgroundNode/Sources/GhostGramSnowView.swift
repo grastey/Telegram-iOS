@@ -119,8 +119,9 @@ final class GhostGramSnowView: UIView {
             cell.emissionLongitude = .pi / 2 - CGFloat(options.wind * 0.32)
             cell.emissionRange = CGFloat(0.05 + options.flutter * 0.2)
             cell.xAcceleration = CGFloat(options.wind * 7)
-            cell.scale = CGFloat((1.3 + options.size * 5.5) * (0.7 + distance * options.depth) / 32)
-            cell.scaleRange = CGFloat((0.3 + options.flutter * 0.8) / 32)
+            let diameter = useFlake ? 10 + options.size * 14 : 1.3 + options.size * 5.5
+            cell.scale = CGFloat(diameter * (0.7 + distance * options.depth) / 32)
+            cell.scaleRange = CGFloat((useFlake ? 1 + options.flutter * 2 : 0.3 + options.flutter * 0.8) / 32)
             cell.alphaRange = 0.12
             cell.alphaSpeed = -Float(options.opacity / (lifetime * 1.5))
             cell.spin = useFlake ? CGFloat(options.wind * 0.3) : 0
