@@ -92,9 +92,9 @@ public struct FreddyCommand: Equatable {
         return range.location == NSNotFound ? nil : range
     }
 
-    public static func replacingCaptionEmoji(text: String, entityRanges: [Range<Int>], resolvedEmoji: [Int64: String]) -> (text: String, entityRanges: [Range<Int>], emoji: [(range: Range<Int>, fileId: Int64)]) {
+    public static func replacingCaptionEmoji(text: String, entityRanges: [Range<Int>], resolvedEmoji: [Int64: String], protectedRanges: [Range<Int>]? = nil) -> (text: String, entityRanges: [Range<Int>], emoji: [(range: Range<Int>, fileId: Int64)]) {
         let tokens = captionEmojiTokens(text).filter { token in
-            !entityRanges.contains(where: { $0.overlaps(token.range) })
+            !(protectedRanges ?? entityRanges).contains(where: { $0.overlaps(token.range) })
         }
         let result = NSMutableString(string: text)
         var ranges = entityRanges
@@ -105,8 +105,23 @@ public struct FreddyCommand: Equatable {
             let delta = length - token.range.count
             result.replaceCharacters(in: NSRange(location: token.range.lowerBound, length: token.range.count), with: alt)
             ranges = ranges.map { range in
-                guard range.lowerBound >= token.range.upperBound else { return range }
-                return (range.lowerBound + delta) ..< (range.upperBound + delta)
+                let lower: Int
+                let upper: Int
+                if range.lowerBound >= token.range.upperBound {
+                    lower = range.lowerBound + delta
+                } else if range.lowerBound > token.range.lowerBound {
+                    lower = token.range.lowerBound
+                } else {
+                    lower = range.lowerBound
+                }
+                if range.upperBound >= token.range.upperBound {
+                    upper = range.upperBound + delta
+                } else if range.upperBound > token.range.lowerBound {
+                    upper = token.range.lowerBound + length
+                } else {
+                    upper = range.upperBound
+                }
+                return lower ..< max(lower, upper)
             }
             emoji = emoji.map { value in
                 return ((value.range.lowerBound + delta) ..< (value.range.upperBound + delta), value.fileId)

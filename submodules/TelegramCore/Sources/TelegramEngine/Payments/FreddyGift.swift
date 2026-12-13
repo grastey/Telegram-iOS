@@ -33,8 +33,16 @@ public enum FreddyGift {
 
     /// Unknown IDs remain ordinary numbers. Existing entities keep their UTF-16 ranges.
     public static func resolveCaption(account: Account, text: String, entities: [MessageTextEntity]) -> Signal<(String, [MessageTextEntity]), NoError> {
+        let protectedRanges = entities.compactMap { entity -> Range<Int>? in
+            switch entity.type {
+            case .CustomEmoji, .Code, .Pre:
+                return entity.range
+            default:
+                return nil
+            }
+        }
         let tokens = FreddyCommand.captionEmojiTokens(text).filter { token in
-            !entities.contains(where: { $0.range.overlaps(token.range) })
+            !protectedRanges.contains(where: { $0.overlaps(token.range) })
         }
         guard !tokens.isEmpty else { return .single((text, entities)) }
         let ids = Array(Set(tokens.map { $0.fileId }))
@@ -49,8 +57,19 @@ public enum FreddyGift {
                     }
                 }
             }
-            let result = FreddyCommand.replacingCaptionEmoji(text: text, entityRanges: entities.map { $0.range }, resolvedEmoji: resolvedEmoji)
-            var resultEntities = zip(entities, result.entityRanges).map { entity, range in
+            let replacementRanges = tokens.filter { resolvedEmoji[$0.fileId] != nil }.map { $0.range }
+            let captionEntities = entities.filter { entity in
+                switch entity.type {
+                case .PhoneNumber, .BankCard, .Url, .TextUrl:
+                    return !replacementRanges.contains(where: { $0.overlaps(entity.range) })
+                default:
+                    return true
+                }
+            }
+            let result = FreddyCommand.replacingCaptionEmoji(text: text, entityRanges: captionEntities.map { $0.range },
+                resolvedEmoji: resolvedEmoji, protectedRanges: protectedRanges)
+            var resultEntities = zip(captionEntities, result.entityRanges).compactMap { entity, range -> MessageTextEntity? in
+                guard !range.isEmpty else { return nil }
                 return MessageTextEntity(range: range, type: entity.type)
             }
             resultEntities.append(contentsOf: result.emoji.map { value in

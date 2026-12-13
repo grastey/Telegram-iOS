@@ -37,4 +37,26 @@ precondition(GhostGramSnowSettings.intensity(accountId: first) == 0)
 precondition(GhostGramSnowSettings.intensity(accountId: second) == 1)
 UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(first)")
 UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(second)")
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.options.\(first)")
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.options.\(second)")
 print("PASS: all 16 models, 50% monochrome distribution, bounded per-account snow settings")
+
+var snowOptions = GhostGramSnowSettings.Options()
+snowOptions.wind = -8
+snowOptions.size = 99
+snowOptions.opacity = Double.nan
+snowOptions.density = 0.7
+snowOptions.style = 99
+GhostGramSnowSettings.setOptions(snowOptions, accountId: first)
+let savedSnow = GhostGramSnowSettings.options(accountId: first)
+precondition(savedSnow.wind == -1)
+precondition(savedSnow.size == 1)
+precondition(savedSnow.opacity == 0.5)
+precondition(savedSnow.style == 2)
+precondition(savedSnow.density == 0.7)
+precondition(!GhostGramSnowSettings.options(accountId: second).enabled)
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.options.\(first)")
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.options.\(second)")
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(first)")
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(second)")
+print("PASS: snow control persistence, normalization and account isolation")

@@ -109,3 +109,18 @@ check(unresolved.emoji.isEmpty)
 
 check(FreddyCommand.parse("/нгмишка привет 5267102644886853973")?.caption == "привет 5267102644886853973")
 check(FreddyCommand.parse("/НГМИШКА")?.gift == LocalCommandGift.newYearBear)
+
+// Formatting must not prevent a valid numeric ID from becoming an emoji.
+let formattedNumber = FreddyCommand.replacingCaptionEmoji(text: "привет 5267102644886853973", entityRanges: [0..<26],
+    resolvedEmoji: [5267102644886853973: "🎁"], protectedRanges: [])
+check(formattedNumber.text == "привет 🎁")
+check(formattedNumber.emoji.count == 1)
+check(formattedNumber.entityRanges == [0..<9])
+let underlinedNumber = FreddyCommand.replacingCaptionEmoji(text: "111 222", entityRanges: [0..<3, 4..<7],
+    resolvedEmoji: [111: "🎁", 222: "❤️"], protectedRanges: [])
+check(underlinedNumber.text == "🎁 ❤️")
+check(underlinedNumber.entityRanges == [0..<2, 3..<5])
+let codeNumber = FreddyCommand.replacingCaptionEmoji(text: "111 222", entityRanges: [0..<3],
+    resolvedEmoji: [111: "🎁", 222: "❤️"], protectedRanges: [0..<3])
+check(codeNumber.text == "111 ❤️")
+print("PASS: formatted numeric emoji IDs, enclosing entities and protected code spans")

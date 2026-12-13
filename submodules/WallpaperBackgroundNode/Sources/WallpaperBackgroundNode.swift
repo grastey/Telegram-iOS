@@ -1260,6 +1260,7 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
         self.layer.addSublayer(self.dimLayer)
         let snow = GhostGramSnowView(accountId: context.account.peerId.toInt64())
         self.ghostGramSnowView = snow
+        snow.layer.zPosition = 1000
         self.view.addSubview(snow)
     }
 

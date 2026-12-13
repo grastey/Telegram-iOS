@@ -296,17 +296,11 @@ extension PeerInfoScreenNode {
         case .ghostGramSnow:
             guard let controller = self.controller else { return }
             let accountId = self.context.account.peerId.toInt64()
-            let intensity = GhostGramSnowSettings.intensity(accountId: accountId)
-            let alert = UIAlertController(title: "Снег в чатах", message: "Интенсивность снега на фоне всех чатов. При уменьшении движения в iOS снег приостанавливается.", preferredStyle: .alert)
-            for (index, title) in ["Выключить", "Лёгкий", "Средний", "Сильный"].enumerated() {
-                alert.addAction(UIAlertAction(title: (index == intensity ? "✓ " : "") + title, style: .default, handler: { [weak self] _ in
-                    GhostGramSnowSettings.setIntensity(index, accountId: accountId)
-                    guard let self else { return }
-                    self.updatePresentationData(self.presentationData)
-                }))
-            }
-            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-            controller.present(alert, animated: true)
+            let settings = GhostGramSnowControlsController(accountId: accountId, changed: { [weak self] in
+                guard let self else { return }
+                self.updatePresentationData(self.presentationData)
+            })
+            controller.present(UINavigationController(rootViewController: settings), animated: true)
         case .ghostGramStreaks:
             guard let controller = self.controller else { return }
             let accountId = self.context.account.peerId.toInt64()
@@ -413,4 +407,169 @@ extension PeerInfoScreenNode {
             }
         }))
     }
+}
+
+private final class GhostGramSnowControlsController: UITableViewController {
+    private struct SliderOption {
+        let title: String
+        let path: WritableKeyPath<GhostGramSnowSettings.Options, Double>
+        let minimum: Float
+    }
+
+    private let accountId: Int64
+    private let changed: () -> Void
+    private var options: GhostGramSnowSettings.Options
+    private let sliders: [SliderOption] = [
+        SliderOption(title: "Плотность", path: \.density, minimum: 0),
+        SliderOption(title: "Размер снежинок", path: \.size, minimum: 0),
+        SliderOption(title: "Скорость падения", path: \.speed, minimum: 0),
+        SliderOption(title: "Ветер", path: \.wind, minimum: -1),
+        SliderOption(title: "Прозрачность", path: \.opacity, minimum: 0),
+        SliderOption(title: "Глубина", path: \.depth, minimum: 0),
+        SliderOption(title: "Разброс и вращение", path: \.flutter, minimum: 0)
+    ]
+
+    init(accountId: Int64, changed: @escaping () -> Void) {
+        self.accountId = accountId
+        self.changed = changed
+        self.options = GhostGramSnowSettings.options(accountId: accountId)
+        super.init(style: .insetGrouped)
+        self.title = "Снег в чатах"
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.close))
+        self.tableView.allowsSelection = false
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { return 4 }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return [2, self.sliders.count, 2, 2][section]
+    }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        return ["Снег", "Движение и вид", "Снежинки", "Управление"][section]
+    }
+
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        if section == 0 { return "Поверх обоев, под сообщениями. Изменения применяются сразу." }
+        if section == 3 { return "При включённом «Уменьшении движения» в iOS снег приостанавливается." }
+        return nil
+    }
+
+    override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        return indexPath.section == 1 ? 78 : 58
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        if indexPath.section == 0 && indexPath.row == 0 {
+            cell.textLabel?.text = "Включить снег"
+            let control = UISwitch()
+            control.isOn = self.options.enabled
+            control.addTarget(self, action: #selector(self.enabledChanged(_:)), for: .valueChanged)
+            cell.accessoryView = control
+        } else if indexPath.section == 0 {
+            let control = UISegmentedControl(items: ["Тихий", "Зимний", "Снегопад"])
+            control.selectedSegmentIndex = UISegmentedControl.noSegment
+            control.addTarget(self, action: #selector(self.presetChanged(_:)), for: .valueChanged)
+            self.embed(control, in: cell)
+        } else if indexPath.section == 1 {
+            let option = self.sliders[indexPath.row]
+            let label = UILabel()
+            label.font = .preferredFont(forTextStyle: .subheadline)
+            label.tag = 100
+            let value = self.options[keyPath: option.path]
+            label.text = option.title + " · " + String(Int((value * 100).rounded())) + "%"
+            let slider = UISlider()
+            slider.minimumValue = option.minimum
+            slider.maximumValue = 1
+            slider.value = Float(value)
+            slider.tag = indexPath.row
+            slider.addTarget(self, action: #selector(self.sliderChanged(_:)), for: .valueChanged)
+            let stack = UIStackView(arrangedSubviews: [label, slider])
+            stack.axis = .vertical
+            stack.spacing = 5
+            self.embed(stack, in: cell)
+        } else if indexPath.section == 2 {
+            let control = UISegmentedControl(items: indexPath.row == 0 ? ["Пушинки", "Снежинки", "Смешанный"] : ["Белый", "Ледяной", "Тёплый"])
+            control.tag = indexPath.row
+            control.selectedSegmentIndex = indexPath.row == 0 ? self.options.style : self.options.color
+            control.addTarget(self, action: #selector(self.styleChanged(_:)), for: .valueChanged)
+            self.embed(control, in: cell)
+        } else if indexPath.row == 0 {
+            cell.textLabel?.text = "Экономия энергии"
+            let control = UISwitch()
+            control.isOn = self.options.saveEnergy
+            control.addTarget(self, action: #selector(self.energyChanged(_:)), for: .valueChanged)
+            cell.accessoryView = control
+        } else {
+            let button = UIButton(type: .system)
+            button.setTitle("Сбросить настройки снега", for: .normal)
+            button.addTarget(self, action: #selector(self.reset), for: .touchUpInside)
+            self.embed(button, in: cell)
+        }
+        return cell
+    }
+
+    private func embed(_ control: UIView, in cell: UITableViewCell) {
+        control.translatesAutoresizingMaskIntoConstraints = false
+        cell.contentView.addSubview(control)
+        NSLayoutConstraint.activate([
+            control.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+            control.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
+            control.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor)
+        ])
+    }
+
+    private func save() {
+        GhostGramSnowSettings.setOptions(self.options, accountId: self.accountId)
+        self.changed()
+    }
+
+    @objc private func enabledChanged(_ control: UISwitch) {
+        self.options.enabled = control.isOn
+        self.save()
+    }
+
+    @objc private func energyChanged(_ control: UISwitch) {
+        self.options.saveEnergy = control.isOn
+        self.save()
+    }
+
+    @objc private func sliderChanged(_ control: UISlider) {
+        let option = self.sliders[control.tag]
+        self.options[keyPath: option.path] = Double(control.value)
+        if let label = control.superview?.viewWithTag(100) as? UILabel {
+            label.text = option.title + " · " + String(Int((control.value * 100).rounded())) + "%"
+        }
+        self.save()
+    }
+
+    @objc private func styleChanged(_ control: UISegmentedControl) {
+        if control.tag == 0 { self.options.style = control.selectedSegmentIndex }
+        else { self.options.color = control.selectedSegmentIndex }
+        self.save()
+    }
+
+    @objc private func presetChanged(_ control: UISegmentedControl) {
+        self.options = GhostGramSnowSettings.Options()
+        self.options.density = [0.2, 0.45, 0.8][control.selectedSegmentIndex]
+        self.options.speed = [0.2, 0.35, 0.6][control.selectedSegmentIndex]
+        self.options.wind = [0.03, 0.12, 0.3][control.selectedSegmentIndex]
+        self.save()
+        self.tableView.reloadData()
+    }
+
+    @objc private func reset() {
+        self.options = GhostGramSnowSettings.Options()
+        self.save()
+        self.tableView.reloadData()
+    }
+
+    @objc private func close() { self.dismiss(animated: true) }
 }
