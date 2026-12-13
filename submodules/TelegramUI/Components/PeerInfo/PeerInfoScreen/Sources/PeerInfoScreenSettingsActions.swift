@@ -496,7 +496,7 @@ private final class GhostGramSnowControlsController: UITableViewController {
             stack.spacing = 5
             self.embed(stack, in: cell)
         } else if indexPath.section == 2 {
-            let control = UISegmentedControl(items: indexPath.row == 0 ? ["Пушинки", "Снежинки", "Смешанный"] : ["Белый", "Ледяной", "Тёплый"])
+            let control = UISegmentedControl(items: indexPath.row == 0 ? ["Кружки", "Снежинки"] : ["Белый", "Ледяной", "Тёплый"])
             control.tag = indexPath.row
             control.selectedSegmentIndex = indexPath.row == 0 ? self.options.style : self.options.color
             control.addTarget(self, action: #selector(self.styleChanged(_:)), for: .valueChanged)

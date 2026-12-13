@@ -10,7 +10,7 @@ public enum GhostGramSnowSettings {
         public var opacity = 0.65
         public var depth = 0.65
         public var flutter = 0.45
-        public var style = 2
+        public var style = 1
         public var color = 0
         public var saveEnergy = true
 
@@ -24,7 +24,7 @@ public enum GhostGramSnowSettings {
             self.opacity = Self.unit(self.opacity)
             self.depth = Self.unit(self.depth)
             self.flutter = Self.unit(self.flutter)
-            self.style = min(2, max(0, self.style))
+            self.style = min(1, max(0, self.style))
             self.color = min(2, max(0, self.color))
         }
 

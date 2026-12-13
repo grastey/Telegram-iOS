@@ -108,7 +108,7 @@ final class GhostGramSnowView: UIView {
         for index in 0..<3 {
             let distance = Double(index) / 2
             let cell = CAEmitterCell()
-            let useFlake = options.style == 1 || (options.style == 2 && index == 2)
+            let useFlake = options.style == 1
             cell.contents = useFlake ? flake : soft
             cell.color = tint.cgColor
             cell.birthRate = Float((2 + options.density * 17) * [0.5, 0.3, 0.2][index] * (energySaving ? 0.45 : 1))
