@@ -1,4 +1,4 @@
-name: GhostGram IPA 44 - 15 Dec 2026 at 07:45 Kyiv
+name: GhostGram IPA 45 - 15 Dec 2026 at 07:45 Kyiv
 
 on:
   schedule:
@@ -31,14 +31,25 @@ jobs:
           latest = json.loads(subprocess.check_output(api + [
               f"{base}/workflows/393127125/runs?branch=ghostgram-ios-streaks&per_page=1"
           ]))["workflow_runs"][0]
-          if (latest["id"] != 49305530627 or latest["run_attempt"] != 6
-                  or latest["head_sha"] != "1c1a038d8fa8bcadaf59fccb043afefa17c6bbc9"
+          if (latest["id"] != 49407741024
+                  or latest["head_sha"] != "8fd242cf1f3cb44855033dd98dc3cd964c3b1454"
                   or latest["status"] != "completed" or latest["conclusion"] != "failure"):
               print("IPA build has changed. Skipping duplicate or stale request.")
               raise SystemExit(0)
 
-          subprocess.run(api + ["--method", "POST", f"{base}/jobs/151919134022/rerun"], check=True)
-          print("Requested GhostGram IPA build 44, attempt 7.")
+          jobs = json.loads(subprocess.check_output(api + [
+              f"{base}/runs/49407741024/jobs?filter=latest"
+          ]))["jobs"]
+          if len(jobs) != 1:
+              raise SystemExit("Unexpected jobs for IPA 45.")
+          job = jobs[0]
+          if (job["run_attempt"] != latest["run_attempt"] or job["name"] != "build"
+                  or job["conclusion"] != "cancelled" or job["runner_id"] or job["steps"]):
+              print("Build already ran or changed. No retry needed.")
+              raise SystemExit(0)
+
+          subprocess.run(api + ["--method", "POST", f"{base}/jobs/{job['id']}/rerun"], check=True)
+          print("Requested one retry for GhostGram IPA build 45.")
       - name: Disable only this one-time schedule
         if: always()
         run: gh api --method PUT repos/grastey/Telegram-iOS/actions/workflows/ghostgram-ipa-44-once.yml/disable
