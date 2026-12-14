@@ -1,0 +1,44 @@
+name: GhostGram IPA 44 - 15 Dec 2026 at 07:45 Kyiv
+
+on:
+  schedule:
+    - cron: '45 5 15 12 *' # UTC
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.repository == 'grastey/Telegram-iOS' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Retry only the unassigned GhostGram build
+        shell: python
+        run: |
+          import datetime
+          import json
+          import subprocess
+
+          if datetime.datetime.now(datetime.timezone.utc).date().isoformat() != "2026-12-15":
+              print("Outside the requested date.")
+              raise SystemExit(0)
+
+          api = ["gh", "api"]
+          base = "repos/grastey/Telegram-iOS/actions"
+          latest = json.loads(subprocess.check_output(api + [
+              f"{base}/workflows/393127125/runs?branch=ghostgram-ios-streaks&per_page=1"
+          ]))["workflow_runs"][0]
+          if (latest["id"] != 49305530627 or latest["run_attempt"] != 6
+                  or latest["head_sha"] != "1c1a038d8fa8bcadaf59fccb043afefa17c6bbc9"
+                  or latest["status"] != "completed" or latest["conclusion"] != "failure"):
+              print("IPA build has changed. Skipping duplicate or stale request.")
+              raise SystemExit(0)
+
+          subprocess.run(api + ["--method", "POST", f"{base}/jobs/151919134022/rerun"], check=True)
+          print("Requested GhostGram IPA build 44, attempt 7.")
+      - name: Disable only this one-time schedule
+        if: always()
+        run: gh api --method PUT repos/grastey/Telegram-iOS/actions/workflows/ghostgram-ipa-44-once.yml/disable
