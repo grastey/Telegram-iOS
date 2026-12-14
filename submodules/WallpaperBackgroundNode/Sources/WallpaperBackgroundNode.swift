@@ -628,7 +628,6 @@ final class EffectImageLayer: SimpleLayer, GradientBackgroundPatternOverlayLayer
 }
 
 public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgroundNode {
-    private var ghostGramSnowView: GhostGramSnowView?
     final class BubbleBackgroundNodeImpl: ASDisplayNode, WallpaperBubbleBackgroundNode {
         var implicitContentUpdate: Bool = true
         
@@ -1258,10 +1257,7 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
         self.layer.addSublayer(self.patternImageLayer)
         
         self.layer.addSublayer(self.dimLayer)
-        let snow = GhostGramSnowView(accountId: context.account.peerId.toInt64())
-        self.ghostGramSnowView = snow
-        snow.layer.zPosition = 1000
-        self.view.addSubview(snow)
+
     }
 
     deinit {
@@ -1817,7 +1813,6 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
     }
     
     public func updateLayout(size: CGSize, displayMode: WallpaperDisplayMode, transition: ContainedViewLayoutTransition) {
-        self.ghostGramSnowView?.frame = CGRect(origin: .zero, size: size)
         let isFirstLayout = self.validLayout == nil
         self.validLayout = (size, displayMode)
         

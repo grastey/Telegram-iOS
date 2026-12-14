@@ -13,6 +13,7 @@ public enum GhostGramSnowSettings {
         public var style = 1
         public var color = 0
         public var saveEnergy = true
+        public var animateWithReducedMotion: Bool? = nil
 
         public init() {}
 

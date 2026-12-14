@@ -60,3 +60,18 @@ UserDefaults.standard.removeObject(forKey: "GhostGram.snow.options.\(second)")
 UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(first)")
 UserDefaults.standard.removeObject(forKey: "GhostGram.snow.\(second)")
 print("PASS: snow control persistence, normalization and account isolation")
+
+// A new optional control must preserve settings written by build 43.
+var legacyOptions = GhostGramSnowSettings.Options()
+legacyOptions.density = 0.81
+legacyOptions.style = 0
+let legacyData = try! JSONEncoder().encode(legacyOptions)
+var legacyJSON = try! JSONSerialization.jsonObject(with: legacyData) as! [String: Any]
+legacyJSON.removeValue(forKey: "animateWithReducedMotion")
+UserDefaults.standard.set(try! JSONSerialization.data(withJSONObject: legacyJSON), forKey: "GhostGram.snow.options.\(first)")
+let migratedOptions = GhostGramSnowSettings.options(accountId: first)
+precondition(migratedOptions.density == 0.81)
+precondition(migratedOptions.style == 0)
+precondition(migratedOptions.animateWithReducedMotion == nil)
+UserDefaults.standard.removeObject(forKey: "GhostGram.snow.options.\(first)")
+print("PASS: build 43 snow settings retained with optional Reduce Motion control")

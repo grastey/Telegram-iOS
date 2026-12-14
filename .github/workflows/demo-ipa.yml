@@ -97,6 +97,15 @@ jobs:
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyGift.swift
           swiftc -frontend -parse submodules/TelegramUI/Sources/Chat/ChatControllerFreddy.swift
           swiftc -frontend -parse submodules/TelegramUI/Components/Chat/ChatMessageGiftBubbleContentNode/Sources/ChatMessageGiftBubbleContentNode.swift
+      - name: Verify visible chat snow on iOS simulator
+        run: bash demo-tests/snow-preview.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GhostGram-snow-visual-check
+          path: ${{ runner.temp }}/snow-preview/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Check local demo wallet
         run: |
           swiftc submodules/TelegramCore/Sources/TelegramEngine/Payments/DemoWallet.swift demo-tests/main.swift -o "$RUNNER_TEMP/demo-wallet-tests"

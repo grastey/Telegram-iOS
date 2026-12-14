@@ -448,7 +448,7 @@ private final class GhostGramSnowControlsController: UITableViewController {
     override func numberOfSections(in tableView: UITableView) -> Int { return 4 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return [2, self.sliders.count, 2, 2][section]
+        return [2, self.sliders.count, 2, 3][section]
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -457,7 +457,7 @@ private final class GhostGramSnowControlsController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 0 { return "Поверх обоев, под сообщениями. Изменения применяются сразу." }
-        if section == 3 { return "При включённом «Уменьшении движения» в iOS снег приостанавливается." }
+        if section == 3 { return "При «Уменьшении движения» снег виден без анимации. Движение можно разрешить отдельным переключателем." }
         return nil
     }
 
@@ -507,6 +507,14 @@ private final class GhostGramSnowControlsController: UITableViewController {
             control.isOn = self.options.saveEnergy
             control.addTarget(self, action: #selector(self.energyChanged(_:)), for: .valueChanged)
             cell.accessoryView = control
+        } else if indexPath.row == 1 {
+            cell.textLabel?.text = "Анимация при уменьшении движения"
+            cell.textLabel?.font = .preferredFont(forTextStyle: .subheadline)
+            cell.textLabel?.numberOfLines = 2
+            let control = UISwitch()
+            control.isOn = self.options.animateWithReducedMotion == true
+            control.addTarget(self, action: #selector(self.reducedMotionChanged(_:)), for: .valueChanged)
+            cell.accessoryView = control
         } else {
             let button = UIButton(type: .system)
             button.setTitle("Сбросить настройки снега", for: .normal)
@@ -538,6 +546,11 @@ private final class GhostGramSnowControlsController: UITableViewController {
 
     @objc private func energyChanged(_ control: UISwitch) {
         self.options.saveEnergy = control.isOn
+        self.save()
+    }
+
+    @objc private func reducedMotionChanged(_ control: UISwitch) {
+        self.options.animateWithReducedMotion = control.isOn
         self.save()
     }
 
