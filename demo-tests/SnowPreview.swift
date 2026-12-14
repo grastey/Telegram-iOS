@@ -1,15 +1,18 @@
 import UIKit
 
 @main
-final class SnowPreviewApp: UIResponder, UIApplicationDelegate {
+final class SnowPreviewApp: UIResponder, UIApplicationDelegate {}
+
+@objc(SnowPreviewSceneDelegate)
+final class SnowPreviewSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
         window.rootViewController = SnowPreviewController()
-        window.makeKeyAndVisible()
         self.window = window
-        return true
+        window.makeKeyAndVisible()
     }
 }
 
@@ -87,7 +90,7 @@ final class SnowPreviewController: UIViewController {
             let geometry: [String: Double] = ["width": Double(self.view.bounds.width), "height": Double(self.view.bounds.height)]
             try? JSONSerialization.data(withJSONObject: geometry).write(to: self.documents.appendingPathComponent("snow-size.json"))
             let path = self.documents.appendingPathComponent("snow-qa.json")
-            try? JSONSerialization.data(withJSONObject: self.results, options: .prettyPrinted).write(to: path)
+            try? JSONSerialization.data(withJSONObject: self.results, options: .prettyPrinted).write(to: path, options: .atomic)
         }
     }
 

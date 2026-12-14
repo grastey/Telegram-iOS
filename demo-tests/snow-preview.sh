@@ -13,6 +13,11 @@ with open(sys.argv[1],"wb") as f:
     plistlib.dump(dict(CFBundleIdentifier="dev.grastey.SnowPreview",CFBundleExecutable="SnowPreview",
         CFBundleName="SnowPreview",CFBundleVersion="1",CFBundleShortVersionString="1.0",
         CFBundlePackageType="APPL",LSRequiresIPhoneOS=True,UILaunchScreen={},
+        UIApplicationSceneManifest=dict(
+            UIApplicationSupportsMultipleScenes=False,
+            UISceneConfigurations=dict(UIWindowSceneSessionRoleApplication=[
+                dict(UISceneConfigurationName="Default", UISceneDelegateClassName="SnowPreviewSceneDelegate")
+            ])),
         UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait"]),f)
 PY
 codesign --force --sign - "$APP"
@@ -33,12 +38,20 @@ xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/snow.mov" >"$OUT/
 REC=$!
 for i in $(seq 1 100); do if grep -q 'Recording started' "$OUT/record.log"; then break; fi; sleep .1; done
 xcrun simctl launch "$UDID" dev.grastey.SnowPreview
-sleep 7
+DATA=$(xcrun simctl get_app_container "$UDID" dev.grastey.SnowPreview data)
+for i in $(seq 1 60); do
+  if [ -s "$DATA/Documents/snow-qa.json" ]; then break; fi
+  sleep 0.5
+done
 xcrun simctl io "$UDID" screenshot "$OUT/simulator.png"
+if [ ! -s "$DATA/Documents/snow-qa.json" ]; then
+  echo "SnowPreview did not finish within 30 seconds." >&2
+  xcrun simctl spawn "$UDID" log show --last 45s --predicate 'process == "SnowPreview"' >"$OUT/preview.log" || true
+  exit 1
+fi
 kill -INT "$REC"
 wait "$REC" || true
 REC=""
-DATA=$(xcrun simctl get_app_container "$UDID" dev.grastey.SnowPreview data)
 cp "$DATA/Documents/"*.png "$DATA/Documents/"*.json "$OUT/"
 python3 -m pip install --quiet pillow numpy --break-system-packages
 python3 - "$OUT" <<'PY'
