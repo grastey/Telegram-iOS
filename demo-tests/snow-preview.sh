@@ -83,4 +83,6 @@ checks.update(visibleSnowflakePixels=int(flakes.sum()),visibleCirclePixels=int(c
 print(checks)
 PY
 if ! command -v ffmpeg >/dev/null; then brew install ffmpeg; fi
-python3 tools/animation_sheet.py "$OUT/snow.mov" "$OUT/frames" --start 1 --end 5 --tile-width 180 --columns 6 --rows 4
+# A cold simulator may hold its first frame for over 10 seconds. Keep the
+# full timeline and downsample only the contact sheet inputs to limit size.
+python3 tools/animation_sheet.py "$OUT/snow.mov" "$OUT/frames" --scale 6 --tile-width 180 --columns 6 --rows 4
