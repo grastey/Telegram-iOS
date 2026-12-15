@@ -24,6 +24,25 @@ for _ in 0..<20000 {
 }
 precondition(seen.count == 16)
 precondition((9500...10500).contains(monochromes))
+
+// The bear previews have 16 models and backdrops but only one snowflake pattern.
+for current in [-1, 0, 1, 15] {
+    precondition(GiftPreviewSelection.next(after: current, count: 0) == 0)
+    precondition(GiftPreviewSelection.next(after: current, count: 1) == 0)
+}
+precondition(GiftPreviewSelection.next(after: 0, count: 2) == 1)
+precondition(GiftPreviewSelection.next(after: 1, count: 2) == 0)
+var backdropIndex = -1
+for _ in 0 ..< 5000 {
+    let nextIndex = GiftPreviewSelection.next(after: backdropIndex, count: GhostGramBearStyle.all.count)
+    precondition(GhostGramBearStyle.all.indices.contains(nextIndex))
+    precondition(nextIndex != backdropIndex)
+    precondition(GiftPreviewSelection.next(after: 0, count: 1) == 0)
+    backdropIndex = nextIndex
+}
+precondition((0 ..< 3).contains(GiftPreviewSelection.next(after: 15, count: 3)))
+print("PASS: single-pattern bear previews, empty and reduced pools, distinct backdrops")
+
 let first: Int64 = -999001
 let second: Int64 = -999002
 GhostGramSnowSettings.setIntensity(2, accountId: first)

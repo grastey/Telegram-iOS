@@ -340,20 +340,8 @@ private final class GiftUpgradeVariantsScreenComponent: Component {
             guard !previewModels.isEmpty else { return }
             self.previewModelIndex = (self.previewModelIndex + 1) % previewModels.count
             
-            let previousSymbolIndex = self.previewSymbolIndex
-            var randomSymbolIndex = previousSymbolIndex
-            while randomSymbolIndex == previousSymbolIndex && !self.previewSymbols.isEmpty {
-                randomSymbolIndex = Int.random(in: 0 ..< self.previewSymbols.count)
-            }
-            if !self.previewSymbols.isEmpty { self.previewSymbolIndex = randomSymbolIndex }
-            
-            let previousBackdropIndex = self.previewBackdropIndex
-            var randomBackdropIndex = previousBackdropIndex
-            while randomBackdropIndex == previousBackdropIndex && !self.previewBackdrops.isEmpty {
-                randomBackdropIndex = Int.random(in: 0 ..< self.previewBackdrops.count)
-            }
-            if !self.previewBackdrops.isEmpty { self.previewBackdropIndex = randomBackdropIndex }
-            
+            self.previewSymbolIndex = GiftPreviewSelection.next(after: self.previewSymbolIndex, count: self.previewSymbols.count)
+            self.previewBackdropIndex = GiftPreviewSelection.next(after: self.previewBackdropIndex, count: self.previewBackdrops.count)
             self.state?.updated(transition: .easeInOut(duration: 0.25))
         }
         

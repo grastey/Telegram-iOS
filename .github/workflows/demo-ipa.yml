@@ -71,11 +71,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/freddy"
           python3 demo-tests/newyear-assets-test.py
           cp demo-tests/newyear-main.swift "$RUNNER_TEMP/freddy/main.swift"
-          swiftc submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramBearStyle.swift submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramSnowSettings.swift "$RUNNER_TEMP/freddy/main.swift" -o "$RUNNER_TEMP/freddy/newyear-tests"
+          swiftc submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramBearStyle.swift submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramSnowSettings.swift submodules/TelegramUI/Components/Gifts/GiftAnimationComponent/Sources/GiftPreviewSelection.swift "$RUNNER_TEMP/freddy/main.swift" -o "$RUNNER_TEMP/freddy/newyear-tests"
           "$RUNNER_TEMP/freddy/newyear-tests"
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyCommand.swift
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyGift.swift
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramBearStyle.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/Gifts/GiftAnimationComponent/Sources/GiftCompositionComponent.swift
+          swiftc -frontend -parse submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftUpgradeVariantsScreen.swift
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramSnowSettings.swift
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift
           swiftc -frontend -parse submodules/TelegramUI/Sources/ChatHistoryEntriesForView.swift
