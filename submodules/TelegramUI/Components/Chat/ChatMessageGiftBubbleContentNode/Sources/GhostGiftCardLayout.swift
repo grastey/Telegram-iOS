@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Shared by the async measurement and the apply pass. Coordinates are relative to

@@ -67,13 +67,23 @@ public final class GhostVoiceProcessor {
         bass.globalGain = -max(0, bass.bands[0].gain * 0.45)
         let nodes: [AVAudioNode] = [self.source, speed, pitch, bass]
         for node in nodes { self.engine.attach(node) }
-        for i in 1 ..< nodes.count { self.engine.connect(nodes[i - 1], to: nodes[i], format: format) }
-        self.engine.connect(bass, to: self.engine.mainMixerNode, format: format)
         do {
+            let chain = nodes + [self.engine.mainMixerNode]
+            for (sourceNode, targetNode) in zip(chain, chain.dropFirst()) {
+                if #available(iOS 27.0, macOS 27.0, *) {
+                    try self.engine.connectNode(sourceNode, to: targetNode, format: format)
+                } else {
+                    self.engine.connect(sourceNode, to: targetNode, format: format)
+                }
+            }
             try self.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 960)
             self.engine.prepare()
             try self.engine.start()
-            self.source.play()
+            if #available(iOS 27.0, macOS 27.0, *) {
+                try self.source.playAudio()
+            } else {
+                self.source.play()
+            }
             self.skip = min(12, Int(ceil((pitch.latency + speed.latency) * 50)))
         } catch { return nil }
     }
