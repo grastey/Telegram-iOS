@@ -862,7 +862,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
             
             let labelAttributedText = universalServiceMessageString(presentationData: (item.presentationData.theme.theme, item.presentationData.theme.wallpaper), strings: item.presentationData.strings, nameDisplayOrder: item.presentationData.nameDisplayOrder, dateTimeFormat: item.presentationData.dateTimeFormat, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, forChatList: false, forForumOverview: false, forAdditionalServiceMessage: true)
             
-            let (labelLayout, labelApply) = makeLabelLayout(TextNodeLayoutArguments(attributedString: labelAttributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: params.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+            let (labelLayout, labelApply) = makeLabelLayout(TextNodeLayoutArguments(attributedString: item.presentationData.ghostMetrics.serviceText(labelAttributedText), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: params.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
             
             var labelRects = labelLayout.linesRects()
             if labelRects.count > 1 {
@@ -880,8 +880,9 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 }
             }
             for i in 0 ..< labelRects.count {
-                labelRects[i] = labelRects[i].insetBy(dx: -7.0, dy: floor((labelRects[i].height - 22.0) / 2.0))
-                labelRects[i].size.height = 22.0
+                let lineHeight = item.presentationData.ghostMetrics.serviceScale == 1.0 ? 22.0 : max(16.0, ceil(labelRects[i].height) + 6.0)
+                labelRects[i] = labelRects[i].insetBy(dx: -7.0, dy: floor((labelRects[i].height - lineHeight) / 2.0))
+                labelRects[i].size.height = lineHeight
                 labelRects[i].origin.x = floor((labelLayout.size.width - labelRects[i].width) / 2.0)
             }
             
@@ -1019,7 +1020,10 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
             } else if let emojiFile = emojiFile {
                 isEmoji = true
                 
-                let displaySize = CGSize(width: floor(displaySize.width * item.presentationData.animatedEmojiScale), height: floor(displaySize.height * item.presentationData.animatedEmojiScale))
+                let scale = item.presentationData.animatedEmojiScale * item.presentationData.ghostMetrics.emojiScale
+                let availableWidth = max(1.0, params.width - params.leftInset - params.rightInset - avatarInset - 60.0)
+                let fittedScale = item.presentationData.ghostMetrics.emojiScale == 1.0 ? scale : min(scale, availableWidth / displaySize.width)
+                let displaySize = CGSize(width: floor(displaySize.width * fittedScale), height: floor(displaySize.height * fittedScale))
 
                 if var dimensions = emojiFile.dimensions {
                     if emojiFile.isCustomEmoji {
@@ -1053,7 +1057,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 
                 let maximumContentWidth = floor(tmpWidth - layoutConstants.bubble.edgeInset - layoutConstants.bubble.edgeInset - layoutConstants.bubble.contentInsets.left - layoutConstants.bubble.contentInsets.right - avatarInset)
 
-                let font = Font.regular(fontSizeForEmojiString(item.message.text))
+                let font = Font.regular(fontSizeForEmojiString(item.message.text) * item.presentationData.ghostMetrics.emojiScale)
                 let textColor = item.presentationData.theme.theme.list.itemPrimaryTextColor
                 let attributedText = stringWithAppliedEntities(item.message.text, entities: item.message.textEntitiesAttribute?.entities ?? [], baseColor: textColor, linkColor: textColor, baseFont: font, linkFont: font, boldFont: font, italicFont: font, boldItalicFont: font, fixedFont: font, blockQuoteFont: font, message: item.message, adjustQuoteFontSize: true)
                 textLayoutAndApply = textLayout(TextNodeLayoutArguments(attributedString: attributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: maximumContentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .natural))

@@ -318,12 +318,14 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
         var innerSize = size
         innerSize.width = 40.0 + 3.0 * 2.0
         
-        let defaultGlassTintColor: GlassBackgroundView.TintColor
+        let baseGlassTint: GlassBackgroundView.TintColor
         if case .clear = interfaceState.preferredGlassType {
-            defaultGlassTintColor = .init(kind: .clear)
+            baseGlassTint = .init(kind: .clear)
         } else {
-            defaultGlassTintColor = .init(kind: .panel)
+            baseGlassTint = .init(kind: .panel)
         }
+        let ui = GhostInterface.current
+        let defaultGlassTintColor = baseGlassTint.chatGlass(isDark: interfaceState.theme.overallDarkAppearance, opacity: ui.factor(.panelOpacity), intensity: ui.factor(.panelGlass))
         
         var starsAmount: Int64?
         if let sendPaidMessageStars = interfaceState.sendPaidMessageStars, interfaceState.interfaceState.editMessage == nil {

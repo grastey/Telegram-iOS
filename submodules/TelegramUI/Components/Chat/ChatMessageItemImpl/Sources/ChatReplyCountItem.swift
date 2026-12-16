@@ -137,7 +137,8 @@ public class ChatReplyCountItemNode: ListViewItemNode {
             
             let textColor = serviceMessageColorComponents(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper).primaryText
             
-            let attributedString = NSAttributedString(string: text, font: Font.regular(13.0), textColor: textColor)
+            let metrics = item.presentationData.ghostMetrics
+            let attributedString = NSAttributedString(string: text, font: Font.regular(13.0 * metrics.serviceScale), textColor: textColor)
             
             let (labelLayout, apply) = makeLabelLayout(TextNodeLayoutArguments(attributedString: attributedString, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: params.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
             
@@ -157,14 +158,16 @@ public class ChatReplyCountItemNode: ListViewItemNode {
                 }
             }
             for i in 0 ..< labelRects.count {
-                labelRects[i] = labelRects[i].insetBy(dx: -6.0, dy: floor((labelRects[i].height - 20.0) / 2.0))
-                labelRects[i].size.height = 20.0
+                let lineHeight = metrics.serviceScale == 1.0 ? 20.0 : max(16.0, ceil(labelRects[i].height) + 4.0)
+                labelRects[i] = labelRects[i].insetBy(dx: -6.0, dy: floor((labelRects[i].height - lineHeight) / 2.0))
+                labelRects[i].size.height = lineHeight
                 labelRects[i].origin.x = floor((labelLayout.size.width - labelRects[i].width) / 2.0)
             }
             
             let backgroundSize = CGSize(width: labelLayout.size.width + 8.0 + 8.0, height: labelLayout.size.height + 4.0)
             
-            return (ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: backgroundSize.height), insets: UIEdgeInsets(top: 6.0 + (dateAtBottom ? layoutConstants.timestampHeaderHeight : 0.0), left: 0.0, bottom: 5.0, right: 0.0)), { [weak self] in
+            let dateHeight = layoutConstants.timestampHeaderHeight + metrics.dateHeight - 20.0
+            return (ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: backgroundSize.height), insets: UIEdgeInsets(top: 6.0 + (dateAtBottom ? dateHeight : 0.0), left: 0.0, bottom: 5.0, right: 0.0)), { [weak self] in
                 if let strongSelf = self {
                     strongSelf.item = item
                     strongSelf.theme = item.presentationData.theme

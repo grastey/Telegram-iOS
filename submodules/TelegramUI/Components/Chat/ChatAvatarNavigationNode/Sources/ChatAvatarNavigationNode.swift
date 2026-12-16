@@ -90,6 +90,17 @@ public final class ChatAvatarNavigationNode: ASDisplayNode {
     override public func didLoad() {
         super.didLoad()
         self.view.isOpaque = false
+        self.updateGhostAvatar()
+        NotificationCenter.default.addObserver(self, selector: #selector(self.updateGhostAvatar), name: GhostInterface.changed, object: nil)
+    }
+
+    @objc private func updateGhostAvatar() {
+        let ui = GhostInterface.current
+        // The 38pt avatar and its story ring live inside a fixed 44pt native button.
+        // Scale the contents together, never the button's hit area or its glass mask.
+        let factor = ui.scale(.chat) * ui.factor(.headerSize) * ui.factor(.avatarSize)
+        let scale = max(0.65, min(44.0 / 38.0, factor))
+        self.containerNode.transform = CATransform3DMakeScale(scale, scale, 1.0)
     }
     
     public func setStatus(context: AccountContext, content: EmojiStatusComponent.Content) {

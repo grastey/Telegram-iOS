@@ -632,7 +632,7 @@ private final class PeerInfoScreenLabeledValueItemNode: PeerInfoScreenItemNode {
             self.expandButonNode.isHidden = true
         }
         
-        var topOffset = 15.0
+        var topOffset = 15.0 * Double(self.interfaceScale)
         var height = topOffset * 2.0
         let labelFrame = CGRect(origin: CGPoint(x: sideInset, y: topOffset), size: labelSize)
         let rightLabelFrame = CGRect(origin: CGPoint(x: width - sideInsetRight - rightLabelSize.width, y: topOffset), size: rightLabelSize)

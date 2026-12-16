@@ -1433,6 +1433,7 @@ public final class ChatListNode: ListViewImpl {
         self.scrollHeightTopInset = ChatListNavigationBar.searchScrollHeight
         
         super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(self.ghostListChanged(_:)), name: GhostInterface.changed, object: nil)
         
         if case .internal = context.sharedContext.applicationBindings.appBuildType {
             //self.useMainQueueTransactions = true
@@ -3328,6 +3329,15 @@ public final class ChatListNode: ListViewImpl {
         }
     }
     
+    @objc private func ghostListChanged(_ note: Notification) {
+        self.updateState { state in
+            var updated = state
+            let data = state.presentationData
+            updated.presentationData = ChatListPresentationData(theme: data.theme, fontSize: data.fontSize, strings: data.strings, dateTimeFormat: data.dateTimeFormat, nameSortOrder: data.nameSortOrder, nameDisplayOrder: data.nameDisplayOrder, disableAnimations: data.disableAnimations)
+            return updated
+        }
+    }
+
     public func updateState(_ f: (ChatListNodeState) -> ChatListNodeState) {
         let state = f(self.currentState)
         if state != self.currentState {

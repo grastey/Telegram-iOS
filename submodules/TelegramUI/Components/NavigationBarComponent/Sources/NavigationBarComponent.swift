@@ -419,6 +419,15 @@ public final class NavigationBarComponent: Component {
             return self.effectiveContentView?.backButtonView
         }
 
+        /// Leave the hit target, badge, press animation and navigation transition in their native slots.
+        public func updateChatBackGlyph(scale: CGFloat) {
+            guard let arrow = self.effectiveContentView?.backButtonView?.arrowView else { return }
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+            if arrow.transform != transform {
+                arrow.transform = transform
+            }
+        }
+
         public var rightButtonViews: [AnyHashable: UIView] {
             return self.effectiveContentView?.rightButtonViews.reduce(into: [:], { result, view in
                 result[view.key] = view.value.view

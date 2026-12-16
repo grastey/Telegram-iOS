@@ -171,6 +171,8 @@ enum PeerInfoSettingsSection {
     case chatFolders
     case ghostGramStreaks
     case ghostGramSnow
+    case ghostInterface
+    case ghostVoice
     case notificationsAndSounds
     case privacyAndSecurity
     case passwordSetup
@@ -2724,8 +2726,13 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         self.autoTranslateDisposable?.dispose()
     }
     
+    @objc private func ghostStyleChanged(_ note: Notification) {
+        self.updatePresentationData(self.presentationData)
+    }
+
     override func didLoad() {
         super.didLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(self.ghostStyleChanged(_:)), name: GhostInterface.changed, object: nil)
                 
         self.view.disablesInteractiveTransitionGestureRecognizerNow = { [weak self] in
             if let strongSelf = self {
@@ -5644,7 +5651,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             self.edgeEffectView.update(content: self.presentationData.theme.list.blocksBackgroundColor, rect: edgeEffectFrame, edge: .bottom, edgeSize: edgeEffectFrame.height, transition: ComponentTransition(transition))
         }
         
-        let sectionSpacing: CGFloat = 24.0
+        let sectionSpacing: CGFloat = 24.0 * GhostInterface.current.scale(self.isSettings ? .settings : .profile)
         
         var contentHeight: CGFloat = 0.0
         
@@ -5704,6 +5711,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                         contentHeight -= 16.0
                     }
                 }
+                sectionNode.interfaceScale = GhostInterface.current.scale(self.isSettings ? .settings : .profile)
                 let sectionHeight = sectionNode.update(context: self.context, width: sectionWidth, safeInsets: UIEdgeInsets(), hasCorners: !insets.left.isZero, presentationData: self.presentationData, items: sectionItems, transition: transition)
                 let sectionFrame = CGRect(origin: CGPoint(x: insets.left, y: contentHeight), size: CGSize(width: sectionWidth, height: sectionHeight))
                 if additive {

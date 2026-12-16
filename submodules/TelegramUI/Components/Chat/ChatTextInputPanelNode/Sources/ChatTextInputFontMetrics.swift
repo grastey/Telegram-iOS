@@ -17,7 +17,7 @@ import TelegramPresentationData
 
 /// The base font size the composer types, decorates and measures with. Floored at `chatTextInputMinFontSize`.
 public func chatTextInputBaseFontSize(for fontSize: PresentationFontSize) -> CGFloat {
-    return max(chatTextInputMinFontSize, fontSize.baseDisplaySize)
+    return max(chatTextInputMinFontSize, min(32.0, fontSize.baseDisplaySize * GhostInterface.current.textScale))
 }
 
 /// The empty field's height: one line of the typing font plus the vertical insets, never below the 17pt

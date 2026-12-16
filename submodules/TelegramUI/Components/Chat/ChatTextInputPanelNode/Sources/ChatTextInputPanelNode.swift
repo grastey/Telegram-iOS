@@ -73,7 +73,12 @@ public let chatTextInputMinFontSize: CGFloat = 5.0
 private let minInputFontSize = chatTextInputMinFontSize
 
 private func calclulateTextFieldMinHeight(_ presentationInterfaceState: ChatPresentationInterfaceState, metrics: LayoutMetrics) -> CGFloat {
-    return chatTextInputFieldMinHeight(for: presentationInterfaceState.fontSize)
+    let step = presentationInterfaceState.fontSize
+    let native = chatTextInputFieldMinHeight(for: step)
+    let font = chatTextInputBaseFontSize(for: step)
+    if font == step.baseDisplaySize { return native }
+    let insets = chatTextInputFieldVerticalInsets(for: step)
+    return max(31.0, ceil(Font.regular(font).lineHeight + insets.top + insets.bottom))
 }
 
 private func calculateTextFieldRealInsets(presentationInterfaceState: ChatPresentationInterfaceState, accessoryButtonsWidth: CGFloat, actionControlsWidth: CGFloat) -> UIEdgeInsets {
@@ -641,8 +646,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
     }
     
-    private let textInputViewInternalInsets: UIEdgeInsets
-    private let accessoryButtonSpacing: CGFloat = 0.0
+    private var composerLayout = GhostComposerLayout(width: 360.0)
+    private var textInputViewInternalInsets: UIEdgeInsets { return self.composerLayout.insets }
+    private var accessoryButtonSpacing: CGFloat { return self.composerLayout.accessorySpacing }
     private let accessoryButtonInset: CGFloat = 4.0
 
     private var animatingTransition = false
@@ -667,8 +673,6 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         self.presentationInterfaceState = presentationInterfaceState
         self.presentationContext = presentationContext
         
-        self.textInputViewInternalInsets = UIEdgeInsets(top: 5.0, left: 12.0, bottom: 4.0, right: 11.0)
-
         var hasSpoilers = true
         var hasQuotes = true
         if presentationInterfaceState.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat {
@@ -1451,7 +1455,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         var textFieldHeight: CGFloat
         var isOverflow = false
         if let richTextInputNode = self.richTextInputNode {
-            let maxTextWidth = width - textFieldInsets.left - textFieldInsets.right - actualTextInputViewInternalInsets.left - actualTextInputViewInternalInsets.right
+            let maxTextWidth = max(1.0, width - textFieldInsets.left - textFieldInsets.right - actualTextInputViewInternalInsets.left - actualTextInputViewInternalInsets.right)
             let measuredHeight = richTextInputNode.textHeightForWidth(maxTextWidth, rightInset: textInputViewRealInsets.right)
             
             let unboundTextFieldHeight = max(textFieldMinHeight, ceil(measuredHeight))
@@ -1462,7 +1466,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             
             textFieldHeight = max(textFieldMinHeight, unboundTextFieldHeight)
             isOverflow = textFieldHeight > updatedMaxHeight
-            textFieldHeight = min(textFieldHeight, updatedMaxHeight)
+            textFieldHeight = max(textFieldMinHeight, min(textFieldHeight, updatedMaxHeight))
         } else {
             textFieldHeight = textFieldMinHeight
         }
@@ -1475,12 +1479,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if let customLeftAction = self.customLeftAction, case let .toggleExpanded(isVisible, _, _) = customLeftAction, !isVisible {
         } else if let customLeftAction = self.customLeftAction, case .empty = customLeftAction {
         } else {
-            insets.left += 40.0 + 6.0
+            insets.left += self.composerLayout.attachmentDiameter + self.composerLayout.gap
         }
         if let customSecondaryLeftAction = self.customSecondaryLeftAction {
             if case let .settings(isVisible, _) = customSecondaryLeftAction, !isVisible {
             } else {
-                insets.left += 40.0 + 6.0
+                insets.left += 40.0 + self.composerLayout.gap
             }
         }
         return insets
@@ -1494,8 +1498,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     override public func minimalHeight(interfaceState: ChatPresentationInterfaceState, metrics: LayoutMetrics) -> CGFloat {
         let textFieldMinHeight = calclulateTextFieldMinHeight(interfaceState, metrics: metrics)
-        let minimalHeight: CGFloat = 14.0 + textFieldMinHeight
-        return minimalHeight
+        let field = textFieldMinHeight + self.composerLayout.insets.top + self.composerLayout.insets.bottom
+        return 5.0 + field + self.composerLayout.topClearance(for: field)
     }
 
     private func animateBotButtonInFromMenu(transition: ContainedViewLayoutTransition) {
@@ -1648,19 +1652,24 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         
         let isFirstTime = self.validLayout == nil
+        let composer = GhostComposerLayout(width: width - leftInset - rightInset - additionalSideInsets.right)
+        let composerTextChanged = !isFirstTime && composer.textScale != self.composerLayout.textScale
+        if composer != self.composerLayout {
+            self.composerLayout = composer
+            self.threeLineHeightCache = nil
+        }
         
         let previousAdditionalSideInsets = self.validLayout?.4
         self.validLayout = (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, maxOverlayHeight, metrics, isSecondary, isMediaInputExpanded, deviceMetrics)
         
-        let defaultGlassTintColor: GlassBackgroundView.TintColor
-        let defaultGlassTintWithInnerColor: GlassBackgroundView.TintColor
+        let baseGlassTint: GlassBackgroundView.TintColor
         if case .clear = interfaceState.preferredGlassType {
-            defaultGlassTintColor = .init(kind: .clear)
-            defaultGlassTintWithInnerColor = .init(kind: .clear, innerColor: interfaceState.theme.list.itemCheckColors.fillColor)
+            baseGlassTint = .init(kind: .clear)
         } else {
-            defaultGlassTintColor = .init(kind: .panel)
-            defaultGlassTintWithInnerColor = .init(kind: .panel, innerColor: interfaceState.theme.list.itemCheckColors.fillColor)
+            baseGlassTint = .init(kind: .panel)
         }
+        let defaultGlassTintColor = baseGlassTint.chatGlass(isDark: interfaceState.theme.overallDarkAppearance, opacity: composer.opacity, intensity: composer.glass)
+        let defaultGlassTintWithInnerColor = GlassBackgroundView.TintColor(kind: defaultGlassTintColor.kind, innerColor: interfaceState.theme.list.itemCheckColors.fillColor)
         
         var leftInset = leftInset
         var rightInset = rightInset
@@ -1933,11 +1942,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // Text Size changes the placeholder font and the live text's decoration; neither is theme-keyed.
         // False on the first layout (no previous state): the placeholder is built by `initializedPlaceholder`
         // and the text decorated by the theme block below, so this must not decorate a second time.
-        let fontSizeUpdated = self.presentationInterfaceState.map { $0.fontSize != interfaceState.fontSize } ?? false
+        let fontSizeUpdated = composerTextChanged || (self.presentationInterfaceState.map { $0.fontSize != interfaceState.fontSize } ?? false)
         
         var buttonTitleUpdated = false
         var menuTextSize = self.menuButtonTextNode.frame.size
-        if self.presentationInterfaceState != interfaceState || isFirstTime {
+        if self.presentationInterfaceState != interfaceState || isFirstTime || composerTextChanged {
             let previousState = self.presentationInterfaceState
             self.presentationInterfaceState = interfaceState
             
@@ -2433,13 +2442,21 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
             self.accessoryItemButtons = updatedButtons
         }
+        // Size artwork and its tint mask together. A compact icon still keeps the native button width.
+        for (item, button) in self.accessoryItemButtons {
+            switch item {
+            case .gift: button.iconScale = composer.gift
+            case .input, .botInput: button.iconScale = composer.sticker
+            default: button.iconScale = 1.0
+            }
+        }
                         
         let leftMenuInset: CGFloat
         let menuButtonHeight: CGFloat = 40.0
         let menuCollapsedButtonWidth: CGFloat = 40.0
         let menuButtonWidth = menuTextSize.width + 47.0
         if hasMenuButton {
-            let menuButtonSpacing: CGFloat = 6.0
+            let menuButtonSpacing = composer.gap
             if menuButtonExpanded {
                 leftMenuInset = menuButtonWidth + menuButtonSpacing
             } else {
@@ -2467,7 +2484,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let textInputBackgroundWidthOffset: CGFloat = 0.0
         var attachmentButtonX: CGFloat = hideOffset.x + leftInset + leftMenuInset + 8.0
         
-        var leftButtonsWidth: CGFloat = 40.0 + 6.0
+        var leftButtonsWidth = composer.attachmentDiameter + composer.gap
         
         var settingsButtonSize: CGSize?
         if let customSecondaryLeftAction = self.customSecondaryLeftAction, case let .settings(_, action) = customSecondaryLeftAction {
@@ -2501,7 +2518,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         
         if let settingsButtonSize {
-            leftButtonsWidth += settingsButtonSize.width + 6.0
+            leftButtonsWidth += settingsButtonSize.width + composer.gap
         }
         
         if !displayMediaButton || mediaRecordingState != nil {
@@ -2512,6 +2529,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             attachmentButtonX = -8.0 - leftButtonsWidth
         }
         
+        self.mediaActionButtons.micButton.composerImageScale = composer.mic
         self.mediaActionButtons.micButton.updateMode(mode: interfaceState.interfaceState.mediaRecordingMode, animated: transition.isAnimated)
         
         // The layout below reserves the send slot and scales the send button in on exactly this condition.
@@ -2542,7 +2560,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             //   two were only ever equal to `minimalHeight` while the field was pinned to 17pt, and sizing
             //   the mic from the field stretched it into a pill at every other step.
             sendActionButtonsSize = self.sendActionButtons.updateLayout(size: CGSize(width: 40.0, height: minimalHeight), isMediaInputExpanded: isMediaInputExpanded, showTitle: showTitle, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
-            mediaActionButtonsSize = self.mediaActionButtons.updateLayout(size: CGSize(width: 40.0, height: 40.0), isMediaInputExpanded: isMediaInputExpanded, showTitle: false, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
+            let micSize = CGSize(width: composer.microphoneDiameter, height: composer.microphoneDiameter)
+            mediaActionButtonsSize = self.mediaActionButtons.updateLayout(size: micSize, isMediaInputExpanded: isMediaInputExpanded, showTitle: false, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
+            mediaActionButtonsSize.width = max(mediaActionButtonsSize.width, micSize.width)
         }
         
         var starReactionButtonSize: CGSize?
@@ -2665,7 +2685,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             } else if let liveMicrophoneButtonSize {
                 textFieldInsets.right = 14.0 + liveMicrophoneButtonSize.width + 6.0 + liveMicrophoneButtonSize.width
             } else {
-                textFieldInsets.right = 54.0
+                textFieldInsets.right = 8.0 + composer.gap + composer.microphoneDiameter
             }
         }
         if mediaRecordingState != nil {
@@ -2677,7 +2697,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 textFieldInsets.left = 8.0
                 
                 if let customSecondaryLeftAction = self.customSecondaryLeftAction, case let .settings(isVisible, _) = customSecondaryLeftAction, isVisible {
-                    textFieldInsets.left += 46.0
+                    textFieldInsets.left += 40.0 + composer.gap
                 }
             default:
                 break
@@ -3061,7 +3081,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
         
-        let textInputWidth = baseWidth - textFieldInsets.left - textFieldInsets.right
+        let textInputWidth = max(1.0, baseWidth - textFieldInsets.left - textFieldInsets.right)
         let textInputHeight = panelHeight - textFieldInsets.top - textFieldInsets.bottom
         
         if let accessoryPanel {
@@ -3450,7 +3470,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
         
-        var mediaActionButtonsFrame = CGRect(origin: CGPoint(x: textInputContainerBackgroundFrame.maxX + 6.0, y: textInputContainerBackgroundFrame.maxY - mediaActionButtonsSize.height), size: mediaActionButtonsSize)
+        var mediaActionButtonsFrame = CGRect(origin: CGPoint(x: textInputContainerBackgroundFrame.maxX + composer.gap, y: textInputContainerBackgroundFrame.maxY - mediaActionButtonsSize.height), size: mediaActionButtonsSize)
         if inputHasText || self.extendedSearchLayout || hasMediaDraft || interfaceState.interfaceState.forwardMessageIds != nil || hasSlowmodeButton || isEditingMedia {
             mediaActionButtonsFrame.origin.x = width + 8.0
         }
@@ -3569,27 +3589,31 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // AI-button visibility + capsule height (3-line rule). When shown, the attachment glass background
         // grows UPWARD into a pill (bottom edge stays at textInputFrame.maxY): + at the bottom slot, AI at the top.
         var isAIButtonVisible = false
-        var attachmentPillHeight: CGFloat = 40.0
+        let attachmentDiameter = composer.attachmentDiameter
+        var attachmentPillHeight = attachmentDiameter
         let inputHasNonWhitespaceText = !(self.richTextInputNode?.inputContentIsEmptyWhitespaceTrimmed ?? true)
         if self.isAIEnabled, inputHasNonWhitespaceText, let node = self.richTextInputNode {
             let threeLineHeight = self.threeLineFieldHeight(forWidth: baseWidth, node: node, metrics: metrics, bottomInset: bottomInset, textFieldInsets: textFieldInsets)
-            if textInputHeight >= threeLineHeight - 0.5 {
+            if textInputHeight >= threeLineHeight - 0.5 && threeLineHeight >= attachmentDiameter + 40.0 {
                 isAIButtonVisible = true
                 attachmentPillHeight = threeLineHeight
             }
         }
 
-        let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight), size: CGSize(width: 40.0, height: attachmentPillHeight))
-        attachmentButtonX += 40.0 + 6.0
-        self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: 40.0 * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: true, transition: ComponentTransition(transition))
+        let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight), size: CGSize(width: attachmentDiameter, height: attachmentPillHeight))
+        attachmentButtonX += attachmentDiameter + composer.gap
+        self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: attachmentDiameter * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: true, transition: ComponentTransition(transition))
 
         transition.updateFrame(layer: self.attachmentButtonBackground.layer, frame: attachmentButtonFrame)
-        // + tap target + disabled overlay + icon are pinned to the BOTTOM 40x40 slot of the capsule.
-        transition.updateFrame(layer: self.attachmentButton.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - 40.0), size: CGSize(width: 40.0, height: 40.0)))
-        transition.updateFrame(node: self.attachmentButtonDisabledNode, frame: CGRect(origin: CGPoint(x: attachmentButtonFrame.minX, y: attachmentButtonFrame.maxY - 40.0), size: CGSize(width: 40.0, height: 40.0)))
+        // The attachment, disabled overlay and icon share the bottom slot of the capsule.
+        let attachmentSlot = CGRect(x: 0.0, y: attachmentButtonFrame.height - attachmentDiameter, width: attachmentDiameter, height: attachmentDiameter)
+        transition.updateFrame(layer: self.attachmentButton.layer, frame: attachmentSlot)
+        transition.updateFrame(node: self.attachmentButtonDisabledNode, frame: attachmentSlot.offsetBy(dx: attachmentButtonFrame.minX, dy: attachmentButtonFrame.minY))
 
-        if let _ = self.attachmentButtonIcon.image {
-            transition.updateFrame(view: self.attachmentButtonIcon, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - 40.0), size: CGSize(width: 40, height: 40)))
+        if let image = self.attachmentButtonIcon.image {
+            let iconSize = CGSize(width: image.size.width * composer.attachment, height: image.size.height * composer.attachment)
+            self.attachmentButtonIcon.contentMode = composer.attachment == 1.0 ? .center : .scaleAspectFit
+            transition.updateFrame(view: self.attachmentButtonIcon, frame: composer.attachment == 1.0 ? attachmentSlot : iconSize.centered(in: attachmentSlot))
         }
 
         // AI button in the TOP 40x40 slot of the capsule (fades in with the 3-line rule).
@@ -3618,7 +3642,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 self.attachmentButtonBackground.contentView.addSubview(aiButton.button)
             }
             aiButton.icon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
-            let aiSlot = CGRect(origin: CGPoint(), size: CGSize(width: 40.0, height: 40.0))
+            let aiSlot = CGRect(x: (attachmentDiameter - 40.0) * 0.5, y: 0.0, width: 40.0, height: 40.0)
             transition.updateFrame(view: aiButton.button, frame: aiSlot)
             if let image = aiButton.icon.image {
                 let transition = ComponentTransition(transition)
@@ -3648,7 +3672,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
             
             let attachmentImageSize = CGSize(width: 26.0, height: 26.0)
-            let attachmentImageFrame = CGRect(origin: CGPoint(x: attachmentButtonFrame.minX + floorToScreenPixels((40.0 - attachmentImageSize.width) * 0.5), y: attachmentButtonFrame.maxY - 40.0 + floorToScreenPixels((40.0 - attachmentImageSize.height) * 0.5)), size: attachmentImageSize)
+            let attachmentImageFrame = attachmentImageSize.centered(in: attachmentSlot).offsetBy(dx: attachmentButtonFrame.minX, dy: attachmentButtonFrame.minY)
             attachmentImageNode.frame = attachmentImageFrame
             
             let hasSpoiler: Bool = false
@@ -3914,11 +3938,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
 
-        let containerFrame = CGRect(origin: CGPoint(), size: CGSize(width: width, height: contentHeight + 64.0))
+        let topClearance = composer.topClearance(for: contentHeight)
+        let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: topClearance), size: CGSize(width: width, height: contentHeight + 64.0))
         transition.updateFrame(view: self.glassBackgroundContainer, frame: containerFrame)
         self.glassBackgroundContainer.update(size: containerFrame.size, isDark: interfaceState.theme.overallDarkAppearance, transition: ComponentTransition(transition))
         
-        return contentHeight
+        return contentHeight + topClearance
     }
     
     @objc private func slowModeButtonPressed() {
@@ -3954,7 +3979,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// the capsule height when the AI button is shown. Measured for real via the active input node
     /// (`measuredTextFieldHeight`) and cached per (width, fontSize); recomputed only when either changes.
     private func threeLineFieldHeight(forWidth width: CGFloat, node: ChatRichTextInputNode, metrics: LayoutMetrics, bottomInset: CGFloat, textFieldInsets: UIEdgeInsets) -> CGFloat {
-        let baseFontSize: CGFloat = 17.0   // the field is pinned to 17 (see calclulateTextFieldMinHeight)
+        let baseFontSize = self.presentationInterfaceState.map { chatTextInputBaseFontSize(for: $0.fontSize) } ?? 17.0
         if let cache = self.threeLineHeightCache, cache.width == width, cache.baseFontSize == baseFontSize {
             return cache.value
         }
@@ -4830,7 +4855,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             let baseWidth = width - leftInset - self.leftMenuInset - rightInset - self.rightSlowModeInset + self.currentTextInputBackgroundWidthOffset - additionalSideInsets.right
             let (_, textFieldHeight, _) = self.calculateTextFieldMetrics(width: baseWidth, sendActionControlsWidth: self.sendActionButtons.bounds.width, maxHeight: maxHeight, metrics: metrics, bottomInset: bottomInset, interfaceState: interfaceState)
             let panelHeight = self.panelHeight(textFieldHeight: textFieldHeight, metrics: metrics, bottomInset: bottomInset)
-            if !self.bounds.size.height.isEqual(to: panelHeight) {
+            if !self.bounds.size.height.isEqual(to: panelHeight + self.composerLayout.topClearance(for: panelHeight)) {
                 self.updateHeight(animated)
             } else {
                 if let richTextInputNode = self.richTextInputNode {

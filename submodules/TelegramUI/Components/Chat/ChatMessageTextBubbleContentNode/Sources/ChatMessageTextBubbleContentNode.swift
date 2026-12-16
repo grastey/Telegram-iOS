@@ -30,6 +30,23 @@ import ShimmeringMask
 import StreamingTextReveal
 import WalletContext
 
+/// Use composed ranges in the final attributed string, since formatting
+/// dates and other entities may have shifted the original UTF-16 offsets.
+private func scaledChatEmoji(_ source: NSAttributedString, scale: CGFloat) -> NSAttributedString {
+    guard scale != 1.0, source.length != 0 else { return source }
+    var result: NSMutableAttributedString?
+    let text = source.string as NSString
+    text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byComposedCharacterSequences) { string, range, _, _ in
+        guard let string, string.isSingleEmoji,
+              let font = source.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont else { return }
+        if result == nil {
+            result = NSMutableAttributedString(attributedString: source)
+        }
+        result?.addAttribute(.font, value: font.withSize(max(8.0, font.pointSize * scale)), range: range)
+    }
+    return result ?? source
+}
+
 private final class CachedChatMessageText {
     let text: String
     let inputEntities: [MessageTextEntity]?
@@ -665,7 +682,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 
                 let textInsets = UIEdgeInsets(top: 2.0, left: 2.0, bottom: 5.0, right: 2.0)
                 let (textLayout, textApply) = textLayout(InteractiveTextNodeLayoutArguments(
-                    attributedString: attributedText,
+                    attributedString: scaledChatEmoji(attributedText, scale: item.presentationData.ghostMetrics.inlineEmojiScale),
                     backgroundColor: nil,
                     maximumNumberOfLines: maximumNumberOfLines,
                     truncationType: .end,
@@ -697,7 +714,10 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                     
                     let trailingWidthToMeasure: CGFloat
-                    if let lastSegment = textLayout.segments.last, lastSegment.hasRTL {
+                    // A large timestamp next to small text needs its own row.
+                    if floor(item.presentationData.ghostMetrics.timeBase * 11.0 / 17.0) > textFont.pointSize {
+                        trailingWidthToMeasure = 10000.0
+                    } else if let lastSegment = textLayout.segments.last, lastSegment.hasRTL {
                         trailingWidthToMeasure = 10000.0
                     } else if let lastSegment = textLayout.segments.last, lastSegment.hasBlockQuote {
                         trailingWidthToMeasure = textLayout.size.width

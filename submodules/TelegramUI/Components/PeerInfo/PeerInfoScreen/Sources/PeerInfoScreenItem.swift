@@ -11,6 +11,7 @@ protocol PeerInfoScreenItem: AnyObject {
 }
 
 class PeerInfoScreenItemNode: ASDisplayNode, AccessibilityFocusableNode {
+    var interfaceScale: CGFloat = 1
     var bringToFrontForHighlight: (() -> Void)?
     
     func update(context: AccountContext, width: CGFloat, safeInsets: UIEdgeInsets, presentationData: PresentationData, item: PeerInfoScreenItem, topItem: PeerInfoScreenItem?, bottomItem: PeerInfoScreenItem?, hasCorners: Bool, transition: ContainedViewLayoutTransition) -> CGFloat {

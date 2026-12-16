@@ -30,6 +30,12 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
     /// The row band `NavigationBarImpl` centered its items in; the 44pt row sits in its middle.
     private static let nominalHeight: CGFloat = 60.0
 
+    private var chatHeader: GhostHeaderLayout? {
+        guard self.titleView is NavigationBarGlassPillTitleView else { return nil }
+        if let content = self.contentNode, case .replacement = content.mode { return nil }
+        return GhostHeaderLayout()
+    }
+
     private var presentationData: NavigationBarPresentationData
     private var validLayout: Layout?
     private var requestedLayout = false
@@ -446,7 +452,9 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
             }
         }
 
-        let rowFrame = CGRect(x: 0.0, y: contentVerticalOrigin + floor((NavigationBarNode.nominalHeight - 44.0) * 0.5), width: size.width, height: 44.0)
+        let chatHeader = self.chatHeader
+        let rowHeight = chatHeader?.height ?? NavigationBarNode.nominalHeight
+        let rowFrame = CGRect(x: 0.0, y: contentVerticalOrigin + floor((rowHeight - 44.0) * 0.5), width: size.width, height: 44.0)
         self.currentRowFrame = rowFrame
         let sideColumn = self.sideColumnRegion(placement: self.sideColumnPlacement)
         let content = self.makeContent()
@@ -499,7 +507,8 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         }
 
         self.updateSideColumn(rowView: rowView, region: sideColumn, transition: rowTransition)
-        self.layoutTitleView(layout: layout, rowView: rowView, contentVerticalOrigin: contentVerticalOrigin, transition: transition)
+        rowView.updateChatBackGlyph(scale: chatHeader?.backSize ?? 1.0)
+        self.layoutTitleView(layout: layout, rowView: rowView, contentVerticalOrigin: contentVerticalOrigin, chatHeader: chatHeader, transition: transition)
 
         if sideColumnExtentChanged && !isContainerLayout {
             self.sideColumnExtentUpdated?(transition)
@@ -507,20 +516,21 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
     }
 
     /// `NavigationBarImpl`'s title-view placement, against the row's button widths.
-    private func layoutTitleView(layout: Layout, rowView: NavigationBarComponent.View, contentVerticalOrigin: CGFloat, transition: ContainedViewLayoutTransition) {
+    private func layoutTitleView(layout: Layout, rowView: NavigationBarComponent.View, contentVerticalOrigin: CGFloat, chatHeader: GhostHeaderLayout?, transition: ContainedViewLayoutTransition) {
         guard let titleView = self.titleView else {
             return
         }
         let size = layout.size
-        let nominalHeight = NavigationBarNode.nominalHeight
+        let nominalHeight = chatHeader?.height ?? NavigationBarNode.nominalHeight
+        let buttonGap = 10.0 * (chatHeader?.spacing ?? 1.0)
 
         var leftTitleInset: CGFloat = layout.leftInset
         var rightTitleInset: CGFloat = layout.rightInset
         if rowView.primaryLeftButtonsWidth != 0.0 {
-            leftTitleInset = layout.leftInset + 16.0 + rowView.primaryLeftButtonsWidth + 10.0
+            leftTitleInset = layout.leftInset + 16.0 + rowView.primaryLeftButtonsWidth + buttonGap
         }
         if rowView.primaryRightButtonsWidth != 0.0 {
-            rightTitleInset = layout.rightInset + self.trailingButtonsInset + 16.0 + rowView.primaryRightButtonsWidth + 10.0
+            rightTitleInset = layout.rightInset + self.trailingButtonsInset + 16.0 + rowView.primaryRightButtonsWidth + buttonGap
         }
         (leftTitleInset, rightTitleInset) = navigationBarTitleInsets(leftInset: layout.leftInset, rightInset: layout.rightInset, leftTitleInset: leftTitleInset, rightTitleInset: rightTitleInset)
 
@@ -529,8 +539,12 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
             if titleView.frame.isEmpty {
                 titleViewTransition = .immediate
             }
-            let titleSize = titleView.updateLayout(availableSize: CGSize(width: size.width - leftTitleInset - rightTitleInset, height: nominalHeight), transition: titleViewTransition)
-            let titleX = navigationBarTitleViewOriginX(width: size.width, leftInset: layout.leftInset, rightInset: layout.rightInset, leftTitleInset: leftTitleInset, rightTitleInset: rightTitleInset, titleWidth: titleSize.width)
+            let availableWidth = size.width - leftTitleInset - rightTitleInset
+            let titleSize = titleView.updateLayout(availableSize: CGSize(width: max(1.0, availableWidth), height: nominalHeight), transition: titleViewTransition)
+            var titleX = navigationBarTitleViewOriginX(width: size.width, leftInset: layout.leftInset, rightInset: layout.rightInset, leftTitleInset: leftTitleInset, rightTitleInset: rightTitleInset, titleWidth: titleSize.width)
+            if let chatHeader, chatHeader.offset.x != 0.0 {
+                titleX = max(leftTitleInset, min(size.width - rightTitleInset - titleSize.width, titleX + chatHeader.offset.x))
+            }
             let titleFrame = CGRect(origin: CGPoint(x: titleX, y: contentVerticalOrigin + floorToScreenPixels((nominalHeight - titleSize.height) / 2.0)), size: titleSize)
             titleViewTransition.updateFrame(view: titleView, frame: titleFrame)
         } else {
@@ -680,6 +694,7 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
 
     public func contentHeight(defaultHeight: CGFloat) -> CGFloat {
         var result: CGFloat = 0.0
+        let defaultHeight = defaultHeight + ((self.chatHeader?.height ?? NavigationBarNode.nominalHeight) - NavigationBarNode.nominalHeight)
         if let contentNode = self.contentNode {
             switch contentNode.mode {
             case .expansion:

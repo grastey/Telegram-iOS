@@ -2024,7 +2024,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
+            var avatarDiameter = floor(min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0)) * GhostInterface.current.scale(.chatList))
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
                 avatarDiameter = 40.0
@@ -2556,7 +2556,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             let enableChatListPhotos = true
             
             // if changed, adjust setupItem accordingly
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
+            let interfaceScale = GhostInterface.current.scale(.chatList)
+            var avatarDiameter = floor(min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0)) * interfaceScale)
             let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
             let avatarLeftInset: CGFloat
             
@@ -4051,7 +4052,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 itemHeight += authorSpacing
             }
                         
-            let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0)), size: CGSize(width: rawContentWidth, height: itemHeight - 12.0 - 9.0))
+            let nativeHeight = itemHeight
+            if interfaceScale != 1.0 && useChatListLayout && !item.interaction.isInlineMode {
+                itemHeight = max(44, avatarDiameter + 8, nativeHeight + floor((interfaceScale - 1) * 36))
+            }
+            let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0) + floor((itemHeight - nativeHeight) / 2)), size: CGSize(width: rawContentWidth, height: nativeHeight - 12.0 - 9.0))
             
             let insets = ChatListItemNode.insets(first: first, last: last, firstWithHeader: firstWithHeader)
             var heightOffset: CGFloat = 0.0

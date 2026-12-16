@@ -94,7 +94,7 @@ public final class ChatMessageDateHeader: ListViewItemHeader {
     public let stickDirection: ListViewItemHeaderStickDirection
     public let stickOverInsets: Bool = true
     
-    public let height: CGFloat = 34.0
+    public var height: CGFloat { return self.presentationData.ghostMetrics.dateHeight + 14.0 }
 
     public func combinesWith(other: ListViewItemHeader) -> Bool {
         if let other = other as? ChatMessageDateHeader, other.id == self.id {
@@ -315,7 +315,7 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         }
         self.addSubnode(self.labelNode)
                 
-        let titleFont = Font.medium(min(18.0, floor(presentationData.fontSize.baseDisplaySize * 13.0 / 17.0)))
+        let titleFont = Font.medium(presentationData.ghostMetrics.dateFontSize)
         
         let attributedString = NSAttributedString(string: text, font: titleFont, textColor: bubbleVariableColor(variableColor: presentationData.theme.theme.chat.serviceMessage.dateTextColor, wallpaper: presentationData.theme.wallpaper))
         let labelLayout = TextNode.asyncLayout(self.labelNode)
@@ -336,7 +336,7 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         self.backgroundNode.updateColor(color: selectDateFillStaticColor(theme: presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper), enableBlur: fullTranslucency && dateFillNeedsBlur(theme: presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper), transition: .immediate)
         self.stickBackgroundNode.image = graphics.dateFloatingBackground
         
-        let titleFont = Font.medium(min(18.0, floor(presentationData.fontSize.baseDisplaySize * 13.0 / 17.0)))
+        let titleFont = Font.medium(presentationData.ghostMetrics.dateFontSize)
         
         let attributedString = NSAttributedString(string: self.text, font: titleFont, textColor: bubbleVariableColor(variableColor: presentationData.theme.theme.chat.serviceMessage.dateTextColor, wallpaper: presentationData.theme.wallpaper))
         let labelLayout = TextNode.asyncLayout(self.labelNode)
@@ -344,7 +344,7 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         let (size, apply) = labelLayout(TextNodeLayoutArguments(attributedString: attributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: 320.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
         let _ = apply()
         
-        if presentationData.fontSize != previousPresentationData.fontSize {
+        if presentationData.ghostMetrics.dateFontSize != previousPresentationData.ghostMetrics.dateFontSize {
             self.labelNode.bounds = CGRect(origin: CGPoint(), size: size.size)
         }
     }
@@ -354,7 +354,7 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
     }
     
     func update(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition) {
-        let chatDateSize: CGFloat = 22.0
+        let chatDateSize = self.presentationData.ghostMetrics.dateHeight + 2.0
         let chatDateInset: CGFloat = 6.0
         
         let labelSize = self.labelNode.bounds.size
@@ -503,7 +503,7 @@ private final class ChatMessagePeerContentNode: ASDisplayNode {
         }
         self.addSubnode(self.labelNode)
                 
-        let titleFont = Font.medium(min(18.0, floor(presentationData.fontSize.baseDisplaySize * 13.0 / 17.0)))
+        let titleFont = Font.medium(presentationData.ghostMetrics.dateFontSize)
         
         let attributedString = NSAttributedString(string: text, font: titleFont, textColor: bubbleVariableColor(variableColor: presentationData.theme.theme.chat.serviceMessage.dateTextColor, wallpaper: presentationData.theme.wallpaper))
         let labelLayout = TextNode.asyncLayout(self.labelNode)
@@ -528,7 +528,7 @@ private final class ChatMessagePeerContentNode: ASDisplayNode {
         self.backgroundNode.updateColor(color: selectDateFillStaticColor(theme: presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper), enableBlur: fullTranslucency && dateFillNeedsBlur(theme: presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper), transition: .immediate)
         self.stickBackgroundNode.image = graphics.dateFloatingBackground
         
-        let titleFont = Font.medium(min(18.0, floor(presentationData.fontSize.baseDisplaySize * 13.0 / 17.0)))
+        let titleFont = Font.medium(presentationData.ghostMetrics.dateFontSize)
         
         let attributedString = NSAttributedString(string: self.text, font: titleFont, textColor: bubbleVariableColor(variableColor: presentationData.theme.theme.chat.serviceMessage.dateTextColor, wallpaper: presentationData.theme.wallpaper))
         let labelLayout = TextNode.asyncLayout(self.labelNode)
@@ -536,7 +536,7 @@ private final class ChatMessagePeerContentNode: ASDisplayNode {
         let (size, apply) = labelLayout(TextNodeLayoutArguments(attributedString: attributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: 320.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
         let _ = apply()
         
-        if presentationData.fontSize != previousPresentationData.fontSize {
+        if presentationData.ghostMetrics.dateFontSize != previousPresentationData.ghostMetrics.dateFontSize {
             self.labelNode.bounds = CGRect(origin: CGPoint(), size: size.size)
         }
     }
@@ -546,7 +546,7 @@ private final class ChatMessagePeerContentNode: ASDisplayNode {
     }
     
     func update(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition) {
-        let chatDateSize: CGFloat = 22.0
+        let chatDateSize = self.presentationData.ghostMetrics.dateHeight + 2.0
         let chatDateInset: CGFloat = 6.0
         let arrowInset: CGFloat = 5.0
         let arrowSpacing: CGFloat = arrowInset + 6.0
@@ -679,6 +679,8 @@ public final class ChatMessageDateHeaderNodeImpl: ListViewItemHeaderNode, ChatMe
     }
     
     public func updatePresentationData(_ presentationData: ChatPresentationData, context: AccountContext) {
+        let previousDateHeight = self.presentationData.ghostMetrics.dateHeight
+        self.presentationData = presentationData
         if let dateContentNode = self.dateContentNode {
             dateContentNode.updatePresentationData(presentationData, context: context)
         }
@@ -686,9 +688,12 @@ public final class ChatMessageDateHeaderNodeImpl: ListViewItemHeaderNode, ChatMe
             peerContentNode.updatePresentationData(presentationData, context: context)
         }
 
+        if previousDateHeight != presentationData.ghostMetrics.dateHeight, let params = self.params {
+            self.updateLayout(size: params.size, leftInset: params.leftInset, rightInset: params.rightInset, transition: .immediate)
+        }
         self.setNeedsLayout()
     }
-    
+
     public func updateBackgroundColor(color: UIColor, enableBlur: Bool) {
         if let dateContentNode = self.dateContentNode {
             dateContentNode.updateBackgroundColor(color: color, enableBlur: enableBlur)
@@ -720,10 +725,10 @@ public final class ChatMessageDateHeaderNodeImpl: ListViewItemHeaderNode, ChatMe
             } else {
                 contentOffsetY += 7.0
             }
-            let contentFrame = CGRect(origin: CGPoint(x: 0.0, y: contentOffsetY), size: CGSize(width: size.width, height: 20.0))
+            let contentFrame = CGRect(origin: CGPoint(x: 0.0, y: contentOffsetY), size: CGSize(width: size.width, height: self.presentationData.ghostMetrics.dateHeight))
             transition.updateFrame(node: dateContentNode, frame: contentFrame)
             dateContentNode.update(size: contentFrame.size, leftInset: leftInset, rightInset: rightInset, transition: transition)
-            contentOffsetY += 20.0
+            contentOffsetY += contentFrame.height
         }
         if let peerContentNode = self.peerContentNode {
             if isFirst {
@@ -732,10 +737,10 @@ public final class ChatMessageDateHeaderNodeImpl: ListViewItemHeaderNode, ChatMe
             } else {
                 contentOffsetY += 7.0
             }
-            let contentFrame = CGRect(origin: CGPoint(x: 0.0, y: contentOffsetY), size: CGSize(width: size.width, height: 20.0))
+            let contentFrame = CGRect(origin: CGPoint(x: 0.0, y: contentOffsetY), size: CGSize(width: size.width, height: self.presentationData.ghostMetrics.dateHeight))
             transition.updateFrame(node: peerContentNode, frame: contentFrame)
             peerContentNode.update(size: contentFrame.size, leftInset: leftInset, rightInset: rightInset, transition: transition)
-            contentOffsetY += 20.0
+            contentOffsetY += contentFrame.height
             
             if let sectionSeparator = self.sectionSeparator {
                 let sectionSeparatorFrame = CGRect(origin: CGPoint(x: 0.0, y: contentFrame.minY + floorToScreenPixels((contentFrame.height - 1.66) * 0.5)), size: CGSize(width: size.width, height: 1.66))

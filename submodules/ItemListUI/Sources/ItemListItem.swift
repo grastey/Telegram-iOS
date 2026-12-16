@@ -174,6 +174,10 @@ public extension PresentationFontSize {
     }
     
     var itemListBaseFontSize: CGFloat {
+        return max(12, min(32, self.ghostOriginalListFontSize * GhostInterface.current.textScale))
+    }
+
+    private var ghostOriginalListFontSize: CGFloat {
         switch self {
         case .extraSmall:
             return 14.0
@@ -193,6 +197,10 @@ public extension PresentationFontSize {
     }
     
     var itemListBaseLabelFontSize: CGFloat {
+        return max(10, min(29, self.ghostOriginalLabelSize * GhostInterface.current.textScale))
+    }
+
+    private var ghostOriginalLabelSize: CGFloat {
         switch self {
         case .extraSmall:
             return 11.0

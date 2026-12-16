@@ -203,7 +203,7 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         } else {
             self.labelNode.attributedText = NSAttributedString(string: item.label.text, font: labelFont, textColor: labelColorValue)
         }
-        self.textNode.maximumNumberOfLines = 1
+        self.textNode.maximumNumberOfLines = (item.text == "Кастомизация интерфейса" || GhostInterface.current.textScale > 1) ? 0 : 1
         self.textNode.attributedText = NSAttributedString(string: item.text, font: titleFont, textColor: textColorValue)
         
         let textSize = self.textNode.updateLayout(CGSize(width: width - (leftInset + rightInset), height: .greatestFiniteMagnitude))
@@ -213,9 +213,9 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         } else {
             labelConstrainWidth -= 8.0
         }
-        let labelSize = self.labelNode.updateLayout(CGSize(width: labelConstrainWidth, height: .greatestFiniteMagnitude))
+        let labelSize = self.labelNode.updateLayout(CGSize(width: max(1, labelConstrainWidth), height: .greatestFiniteMagnitude))
         
-        let height = textSize.height + 32.0
+        let height = max(44, textSize.height + 32.0 * self.interfaceScale)
         let textFrame = CGRect(origin: CGPoint(x: leftInset, y: floorToScreenPixels((height - textSize.height) / 2.0)), size: textSize)        
         
         if item.icon != nil || item.iconSignal != nil {

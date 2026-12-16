@@ -293,6 +293,19 @@ extension PeerInfoScreenNode {
                 return
             }
             self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: url, forceExternal: !url.hasPrefix("tg://") && !url.contains("?start="), presentationData: self.context.sharedContext.currentPresentationData.with({$0}), navigationController: controller.navigationController as? NavigationController, dismissInput: {})
+        case .ghostVoice:
+            guard let controller = self.controller else { return }
+            let sheet = UINavigationController(rootViewController: GhostVoiceController())
+            sheet.view.tintColor = self.presentationData.theme.list.itemAccentColor
+            sheet.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+            controller.present(sheet, animated: true)
+        case .ghostInterface:
+            guard let controller = self.controller else { return }
+            let editor = GhostInterfaceController()
+            let navigation = UINavigationController(rootViewController: editor)
+            navigation.view.tintColor = self.presentationData.theme.list.itemAccentColor
+            navigation.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+            controller.present(navigation, animated: true)
         case .ghostGramSnow:
             guard let controller = self.controller else { return }
             let accountId = self.context.account.peerId.toInt64()

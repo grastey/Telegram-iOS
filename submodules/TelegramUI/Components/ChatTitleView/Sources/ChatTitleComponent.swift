@@ -323,6 +323,7 @@ public final class ChatTitleComponent: Component {
     public let tapped: () -> Void
     public let longTapped: () -> Void
     public let streakBadge: UIView?
+    private let header = GhostHeaderLayout()
     
     public init(
         context: AccountContext,
@@ -355,6 +356,7 @@ public final class ChatTitleComponent: Component {
     }
     
     public static func ==(lhs: ChatTitleComponent, rhs: ChatTitleComponent) -> Bool {
+        if lhs.header != rhs.header { return false }
         if lhs.context !== rhs.context {
             return false
         }
@@ -568,10 +570,12 @@ public final class ChatTitleComponent: Component {
         }
         
         func update(component: ChatTitleComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
-            let statusIconsSpacing: CGFloat = 4.0
-            let leftTitleIconSpacing: CGFloat = 3.0
-            let rightTitleIconSpacing: CGFloat = 3.0
-            let containerSideInset: CGFloat = 14.0
+            let header = component.header
+            let statusIconsSpacing: CGFloat = 4.0 * header.spacing
+            let leftTitleIconSpacing: CGFloat = 3.0 * header.spacing
+            let rightTitleIconSpacing: CGFloat = 3.0 * header.spacing
+            let containerSideInset = min(14.0 * header.spacing, max(0.0, availableSize.width * 0.15))
+            let contentWidth = max(1.0, availableSize.width - containerSideInset * 2.0)
             
             let isUpdate = self.component != nil
             self.component = component
@@ -853,7 +857,7 @@ public final class ChatTitleComponent: Component {
                 inputActivitiesAllowed = false
             }
             
-            let subtitleFont = Font.regular(12.0)
+            let subtitleFont = header.statusFont
             var state: ChatTitleActivityNodeState = .none
             switch component.networkState {
             case .waitingForNetwork, .connecting, .updating:
@@ -1281,14 +1285,15 @@ public final class ChatTitleComponent: Component {
                 titleRightIconsWidth += statusIconSize.width + statusIconsSpacing
             }
             
-            let badgeWidth = component.streakBadge == nil ? 0.0 : min(68.0, floor(availableSize.width * 0.40))
+            let badgeBudget = max(0.0, contentWidth - titleLeftIconsWidth - titleRightIconsWidth - 30.0)
+            let badgeWidth = component.streakBadge == nil ? 0.0 : min(68.0, floor(availableSize.width * 0.40), badgeBudget)
             titleRightIconsWidth += badgeWidth
             let maxTitleWidth = max(1.0, availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0)
             
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(AnimatedTextComponent(
-                    font: Font.semibold(17.0),
+                    font: header.nameFont,
                     color: component.theme.chat.inputPanel.panelControlColor,
                     items: titleSegments,
                     noDelay: false,
@@ -1302,7 +1307,7 @@ public final class ChatTitleComponent: Component {
             )
             
             let _ = subtitleNode.transitionToState(state, animation: transition.animation.isImmediate ? .none : .slide)
-            let subtitleSize = subtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
+            let subtitleSize = subtitleNode.updateLayout(CGSize(width: contentWidth, height: 100.0), alignment: .center)
             
             var minSubtitleWidth: CGFloat?
             let activityMeasureSubtitleNode: ChatTitleActivityNode
@@ -1314,7 +1319,7 @@ public final class ChatTitleComponent: Component {
             }
             let measureTypingTextString = NSAttributedString(string: component.strings.Conversation_typing, font: subtitleFont, textColor: .black)
             let _ = activityMeasureSubtitleNode.transitionToState(.typingText(measureTypingTextString, .black), animation: .none)
-            let activityMeasureSubtitleSize = activityMeasureSubtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
+            let activityMeasureSubtitleSize = activityMeasureSubtitleNode.updateLayout(CGSize(width: contentWidth, height: 100.0), alignment: .center)
             minSubtitleWidth = activityMeasureSubtitleSize.width
             
             var contentSize = titleSize
@@ -1323,11 +1328,16 @@ public final class ChatTitleComponent: Component {
             if let minSubtitleWidth {
                 contentSize.width = max(contentSize.width, minSubtitleWidth)
             }
-            contentSize.width = max(min(150.0, availableSize.width - containerSideInset * 2.0), contentSize.width)
-            contentSize.height += subtitleSize.height
-            
-            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: 44.0)
-            let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)), size: containerSize)
+            let naturalWidth = max(150.0, contentSize.width)
+            contentSize.width = min(contentWidth, max(contentSize.width, naturalWidth * header.glassWidth))
+            let lineGap = subtitleSize.height > 0.0 ? max(0.0, header.spacing - 1.0) * 5.0 : 0.0
+            contentSize.height += subtitleSize.height + lineGap
+
+            let pillHeight = max(contentSize.height + 4.0, header.glassHeight)
+            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: pillHeight)
+            let verticalRoom = max(0.0, (availableSize.height - pillHeight) * 0.5)
+            let offset = min(verticalRoom, max(-verticalRoom, header.offset.y))
+            let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - pillHeight) * 0.5 + offset)), size: containerSize)
             
             let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: floor((containerFrame.height - contentSize.height) * 0.5)), size: titleSize)
             if let titleView = self.title.view {
@@ -1341,7 +1351,7 @@ public final class ChatTitleComponent: Component {
                 }
             }
             
-            let subtitleFrame = CGRect(origin: CGPoint(x: floor((containerFrame.width - subtitleSize.width) * 0.5), y: titleFrame.maxY), size: subtitleSize)
+            let subtitleFrame = CGRect(origin: CGPoint(x: floor((containerFrame.width - subtitleSize.width) * 0.5), y: titleFrame.maxY + lineGap), size: subtitleSize)
             // Internally, the status view has zero width
             let subtitleViewFrame = CGRect(origin: CGPoint(x: subtitleFrame.midX, y: subtitleFrame.minY), size: CGSize(width: 0.0, height: subtitleFrame.height))
             if self.lentExpansionLabels?.status == nil {
@@ -1461,12 +1471,15 @@ public final class ChatTitleComponent: Component {
                     backgroundView.isHidden = self.isGlassPillDetached || self.lentExpansionLabels != nil
                 }
                 transition.setFrame(view: backgroundView, frame: containerFrame)
-                backgroundView.update(size: containerFrame.size, cornerRadius: containerFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: component.preferClearGlass ? .clear : .panel), isInteractive: isEnabled, transition: transition)
+                let radius = min(containerFrame.height * 0.5, header.radius > 0.0 ? header.radius : containerFrame.height * 0.5)
+                let tint = GlassBackgroundView.TintColor(kind: component.preferClearGlass ? .clear : .panel)
+                    .chatGlass(isDark: component.theme.overallDarkAppearance, opacity: header.opacity, intensity: header.blur)
+                backgroundView.update(size: containerFrame.size, cornerRadius: radius, isDark: component.theme.overallDarkAppearance, tintColor: tint, isInteractive: isEnabled, transition: transition)
                 // Not while a transition has it (`lendGlassPillContent`, `lendExpansionLabels`): the transition places it.
                 if self.lentContentWrapper == nil && self.lentExpansionLabels == nil {
                     transition.setFrame(view: self.contentContainer, frame: CGRect(origin: CGPoint(), size: containerFrame.size))
                 }
-                self.contentContainer.layer.cornerRadius = containerFrame.height * 0.5
+                self.contentContainer.layer.cornerRadius = radius
             } else {
                 if let backgroundView = self.backgroundView {
                     self.backgroundView = nil

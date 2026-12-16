@@ -11,7 +11,7 @@ import ChatControllerInteraction
 import ChatMessageItem
 import ChatMessageItemCommon
 
-private let titleFont = UIFont.systemFont(ofSize: 13.0)
+
 
 public class ChatUnreadItem: ListViewItem, ChatHistoryItemWithHeaders {
     public let index: EngineMessage.Index
@@ -151,11 +151,14 @@ public class ChatUnreadItemNode: ListViewItemNode {
             }
             
             let string = item.presentationData.strings.Conversation_UnreadMessages
+            let metrics = item.presentationData.ghostMetrics
+            let titleFont = UIFont.systemFont(ofSize: 13.0 * metrics.serviceScale)
             let (size, apply) = labelLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: string, font: titleFont, textColor: item.presentationData.theme.theme.chat.serviceMessage.unreadBarTextColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: params.width - params.leftInset - params.rightInset, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             
-            let backgroundSize = CGSize(width: params.width, height: 25.0)
+            let backgroundSize = CGSize(width: params.width, height: max(25.0, size.size.height + 6.0))
             
-            return (ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 25.0), insets: UIEdgeInsets(top: 6.0 + (dateAtBottom ? layoutConstants.timestampHeaderHeight : 0.0), left: 0.0, bottom: 5.0, right: 0.0)), { animation in
+            let dateHeight = layoutConstants.timestampHeaderHeight + metrics.dateHeight - 20.0
+            return (ListViewItemNodeLayout(contentSize: backgroundSize, insets: UIEdgeInsets(top: 6.0 + (dateAtBottom ? dateHeight : 0.0), left: 0.0, bottom: 5.0, right: 0.0)), { animation in
                 if let strongSelf = self {
                     strongSelf.item = item
                     strongSelf.theme = item.presentationData.theme

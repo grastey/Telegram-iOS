@@ -52,6 +52,43 @@ private struct CommandGiftCaptionKey: Equatable {
     let entities: [MessageTextEntity]
 }
 
+private extension GhostGiftCardLayout {
+    init(
+        enabled: Bool,
+        collectible: Bool,
+        baseWidth: CGFloat,
+        availableWidth: CGFloat,
+        hasFile: Bool,
+        hasRibbon: Bool,
+        hasButtonIcon: Bool
+    ) {
+        // Read a single immutable snapshot. The caller can run on a layout queue.
+        let ui = GhostInterface.current
+        var style = Style()
+        var radius: CGFloat = 0
+        if enabled {
+            style.size = ui.scale(.chat) * ui.factor(collectible ? .nftSize : .giftSize)
+            style.width = ui.factor(collectible ? .nftWidth : .giftWidth)
+            style.height = ui.factor(collectible ? .nftHeight : .giftHeight)
+            style.model = ui.factor(collectible ? .nftModel : .giftModel)
+            style.text = ui.factor(collectible ? .nftText : .giftText)
+            style.button = ui.factor(collectible ? .nftButton : .giftButton)
+            style.padding = ui.factor(collectible ? .nftPadding : .giftPadding)
+            style.textScale = ui.textScale
+            radius = ui.value(collectible ? .nftRadius : .giftRadius)
+        }
+        self.init(
+            style: style,
+            baseWidth: baseWidth,
+            availableWidth: availableWidth,
+            radius: radius,
+            hasFile: hasFile,
+            hasRibbon: hasRibbon,
+            hasButtonIcon: hasButtonIcon
+        )
+    }
+}
+
 public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
     private let labelNode: TextNode
     private var backgroundNode: WallpaperBubbleBackgroundNode?
@@ -60,6 +97,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
     
     private let patternView = ComponentView<Empty>()
     private let mediaBackgroundMaskNode: ASImageNode
+    private var cachedMediaMaskRadius: CGFloat?
     private var mediaBackgroundContent: WallpaperBubbleBackgroundNode?
     private let titleNode: TextNode
     private let subtitleNode: TextNodeWithEntities
@@ -512,7 +550,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
             shimmerEffectNode = current
         } else {
             shimmerEffectNode = ShimmerEffectForegroundNode()
-            shimmerEffectNode.cornerRadius = 17.0
+            shimmerEffectNode.cornerRadius = self.buttonNode.cornerRadius
             self.buttonNode.insertSubnode(shimmerEffectNode, at: 0)
             self.shimmerEffectNode = shimmerEffectNode
         }
@@ -1055,9 +1093,24 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 
-                let (labelLayout, labelApply) = makeLabelLayout(TextNodeLayoutArguments(attributedString: attributedString, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: constrainedSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                // Story exports and theme-change thumbnails are separate layouts.
+                let card = GhostGiftCardLayout(
+                    enabled: !isStoryEntity && uniqueGift == nil,
+                    collectible: modelTitle != nil,
+                    baseWidth: giftSize.width,
+                    availableWidth: constrainedSize.width,
+                    hasFile: animationFile != nil,
+                    hasRibbon: !ribbonTitle.isEmpty,
+                    hasButtonIcon: buttonIcon != nil
+                )
+                giftSize.width = card.width
+
+                let serviceMetrics = item.presentationData.ghostMetrics
+                let serviceHeight = 22.0 * serviceMetrics.serviceScale
+                let serviceRadius = serviceHeight / 2.0
+                let (labelLayout, labelApply) = makeLabelLayout(TextNodeLayoutArguments(attributedString: serviceMetrics.serviceText(attributedString), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: max(1, constrainedSize.width - 32.0), height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 
-                let titleAttributedString = NSMutableAttributedString(attributedString: NSAttributedString(string: title, font: Font.semibold(15.0), textColor: primaryTextColor, paragraphAlignment: .center))
+                let titleAttributedString = NSMutableAttributedString(attributedString: NSAttributedString(string: title, font: Font.semibold(card.titleFont), textColor: primaryTextColor, paragraphAlignment: .center))
                 var updatedCachedTonImage: (UIImage, UIColor)? = cachedTonImage
                 if let range = titleAttributedString.string.range(of: "$") {
                     if updatedCachedTonImage == nil || updatedCachedTonImage?.1 != primaryTextColor {
@@ -1082,25 +1135,25 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 
-                let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: titleAttributedString, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: giftSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: titleAttributedString, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: card.contentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 
-                let (moreLayout, moreApply) = makeMoreTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.Notification_PremiumGift_More, font: Font.semibold(13.0), textColor: primaryTextColor, paragraphAlignment: .center), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: giftSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                let (moreLayout, moreApply) = makeMoreTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.Notification_PremiumGift_More, font: Font.semibold(card.bodyFont), textColor: primaryTextColor, paragraphAlignment: .center), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: card.contentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 
                 let attributedText: NSAttributedString
                 if !entities.isEmpty {
-                    attributedText = stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: item.message)
+                    attributedText = stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: Font.regular(card.bodyFont), linkFont: Font.regular(card.bodyFont), boldFont: Font.semibold(card.bodyFont), italicFont: Font.italic(card.bodyFont), boldItalicFont: Font.semiboldItalic(card.bodyFont), fixedFont: Font.monospace(card.bodyFont), blockQuoteFont: Font.regular(card.bodyFont), message: item.message)
                 } else {
                     attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
-                        body: MarkdownAttributeSet(font: Font.regular(13.0), textColor: subtitleColor),
-                        bold: MarkdownAttributeSet(font: Font.semibold(13.0), textColor: subtitleColor),
-                        link: MarkdownAttributeSet(font: Font.regular(13.0), textColor: subtitleColor),
+                        body: MarkdownAttributeSet(font: Font.regular(card.bodyFont), textColor: subtitleColor),
+                        bold: MarkdownAttributeSet(font: Font.semibold(card.bodyFont), textColor: subtitleColor),
+                        link: MarkdownAttributeSet(font: Font.regular(card.bodyFont), textColor: subtitleColor),
                         linkAttribute: { url in
                             return ("URL", url)
                         }
                     ), textAlignment: .center)
                 }
                 
-                let textConstrainedSize = CGSize(width: giftSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude)
+                let textConstrainedSize = CGSize(width: card.contentWidth, height: CGFloat.greatestFiniteMagnitude)
                 let (subtitleLayout, subtitleApply) = makeSubtitleLayout(TextNodeLayoutArguments(attributedString: attributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 
                 let (_, spoilerSubtitleApply) = makeSpoilerSubtitleLayout(TextNodeLayoutArguments(attributedString: attributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets(), displaySpoilers: true))
@@ -1110,14 +1163,14 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                 let attributedGiftMessageText: NSAttributedString
                 if let giftMessageText {
                     if let giftMessageEntities, !giftMessageEntities.isEmpty {
-                        attributedGiftMessageText = stringWithAppliedEntities(giftMessageText, entities: giftMessageEntities, baseColor: giftMessageTextColor, linkColor: giftMessageTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: item.message, paragraphAlignment: .left)
+                        attributedGiftMessageText = stringWithAppliedEntities(giftMessageText, entities: giftMessageEntities, baseColor: giftMessageTextColor, linkColor: giftMessageTextColor, baseFont: Font.regular(card.bodyFont), linkFont: Font.regular(card.bodyFont), boldFont: Font.semibold(card.bodyFont), italicFont: Font.italic(card.bodyFont), boldItalicFont: Font.semiboldItalic(card.bodyFont), fixedFont: Font.monospace(card.bodyFont), blockQuoteFont: Font.regular(card.bodyFont), message: item.message, paragraphAlignment: .left)
                     } else {
-                        attributedGiftMessageText = NSAttributedString(string: giftMessageText, font: Font.regular(13.0), textColor: giftMessageTextColor, paragraphAlignment: .left)
+                        attributedGiftMessageText = NSAttributedString(string: giftMessageText, font: Font.regular(card.bodyFont), textColor: giftMessageTextColor, paragraphAlignment: .left)
                     }
                 } else {
                     attributedGiftMessageText = NSAttributedString()
                 }
-                let giftMessageTextConstrainedSize = CGSize(width: giftSize.width - 88.0, height: CGFloat.greatestFiniteMagnitude)
+                let giftMessageTextConstrainedSize = CGSize(width: max(1, card.contentWidth - 56), height: CGFloat.greatestFiniteMagnitude)
                 let (giftMessageTextLayout, giftMessageTextApply) = makeGiftMessageLayout(TextNodeLayoutArguments(attributedString: attributedGiftMessageText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: giftMessageTextConstrainedSize, alignment: .left, cutout: nil, insets: UIEdgeInsets()))
                 let (_, giftMessageSpoilerApply) = makeGiftMessageSpoilerLayout(TextNodeLayoutArguments(attributedString: attributedGiftMessageText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: giftMessageTextConstrainedSize, alignment: .left, cutout: nil, insets: UIEdgeInsets(), displaySpoilers: true))
 
@@ -1162,91 +1215,83 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 
-                let infoConstrainedSize = CGSize(width: (giftSize.width - 32.0) * 0.7, height: CGFloat.greatestFiniteMagnitude)
+                let infoConstrainedSize = CGSize(width: card.detailWidth, height: CGFloat.greatestFiniteMagnitude)
                 let modelTitleLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if !hasGiftMessage, let modelTitle {
-                    modelTitleLayoutAndApply = makeModelTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: modelTitle, font: Font.regular(13.0), textColor: subtitleColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                    modelTitleLayoutAndApply = makeModelTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: modelTitle, font: Font.regular(card.bodyFont), textColor: subtitleColor), backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 } else {
                     modelTitleLayoutAndApply = nil
                 }
                 let modelValueLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if !hasGiftMessage, let modelValue {
-                    modelValueLayoutAndApply = makeModelValueLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: modelValue, font: Font.semibold(13.0), textColor: primaryTextColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                    modelValueLayoutAndApply = makeModelValueLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: modelValue, font: Font.semibold(card.bodyFont), textColor: primaryTextColor), backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 } else {
                     modelValueLayoutAndApply = nil
                 }
                 
                 let backdropTitleLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if !hasGiftMessage, let backdropTitle {
-                    backdropTitleLayoutAndApply = makeBackdropTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: backdropTitle, font: Font.regular(13.0), textColor: subtitleColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                    backdropTitleLayoutAndApply = makeBackdropTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: backdropTitle, font: Font.regular(card.bodyFont), textColor: subtitleColor), backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 } else {
                     backdropTitleLayoutAndApply = nil
                 }
                 let backdropValueLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if !hasGiftMessage, let backdropValue {
-                    backdropValueLayoutAndApply = makeBackdropValueLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: backdropValue, font: Font.semibold(13.0), textColor: primaryTextColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                    backdropValueLayoutAndApply = makeBackdropValueLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: backdropValue, font: Font.semibold(card.bodyFont), textColor: primaryTextColor), backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 } else {
                     backdropValueLayoutAndApply = nil
                 }
                 
                 let symbolTitleLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if !hasGiftMessage, let symbolTitle {
-                    symbolTitleLayoutAndApply = makeSymbolTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: symbolTitle, font: Font.regular(13.0), textColor: subtitleColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                    symbolTitleLayoutAndApply = makeSymbolTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: symbolTitle, font: Font.regular(card.bodyFont), textColor: subtitleColor), backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 } else {
                     symbolTitleLayoutAndApply = nil
                 }
                 let symbolValueLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if !hasGiftMessage, let symbolValue {
-                    symbolValueLayoutAndApply = makeSymbolValueLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: symbolValue, font: Font.semibold(13.0), textColor: primaryTextColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                    symbolValueLayoutAndApply = makeSymbolValueLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: symbolValue, font: Font.semibold(card.bodyFont), textColor: primaryTextColor), backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 1, truncationType: .end, constrainedSize: infoConstrainedSize, alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 } else {
                     symbolValueLayoutAndApply = nil
                 }
                 
-                let (buttonTitleLayout, buttonTitleApply) = makeButtonTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: buttonTitle, font: Font.semibold(15.0), textColor: primaryTextColor, paragraphAlignment: .center), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: giftSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                let (buttonTitleLayout, buttonTitleApply) = makeButtonTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: buttonTitle, font: Font.semibold(card.buttonFont), textColor: primaryTextColor, paragraphAlignment: .center), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: card.buttonTitleWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 
-                let (ribbonTextLayout, ribbonTextApply) = makeRibbonTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: ribbonTitle, font: Font.semibold(11.0), textColor: primaryTextColor, paragraphAlignment: .center), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: giftSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                let (ribbonTextLayout, ribbonTextApply) = makeRibbonTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: ribbonTitle, font: Font.semibold(11.0), textColor: primaryTextColor, paragraphAlignment: .center), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: card.contentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
                 
                 let creatorButtonAttributedString = parseMarkdownIntoAttributedString(creatorButtonTitle, attributes: MarkdownAttributes(
-                    body: MarkdownAttributeSet(font: Font.regular(12.0), textColor: primaryTextColor),
-                    bold: MarkdownAttributeSet(font: Font.semibold(12.0), textColor: primaryTextColor),
-                    link: MarkdownAttributeSet(font: Font.regular(12.0), textColor: primaryTextColor),
+                    body: MarkdownAttributeSet(font: Font.regular(card.creatorFont), textColor: primaryTextColor),
+                    bold: MarkdownAttributeSet(font: Font.semibold(card.creatorFont), textColor: primaryTextColor),
+                    link: MarkdownAttributeSet(font: Font.regular(card.creatorFont), textColor: primaryTextColor),
                     linkAttribute: { url in
                         return ("URL", url)
                     }
                 ), textAlignment: .center)
                 
-                let (creatorButtonTitleLayout, creatorButtonTitleApply) = makeCreatorButtonTitleLayout(TextNodeLayoutArguments(attributedString: creatorButtonAttributedString, backgroundColor: nil, maximumNumberOfLines: 2, truncationType: .middle, constrainedSize: CGSize(width: giftSize.width - 32.0, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+                let (creatorButtonTitleLayout, creatorButtonTitleApply) = makeCreatorButtonTitleLayout(TextNodeLayoutArguments(attributedString: creatorButtonAttributedString, backgroundColor: nil, maximumNumberOfLines: card.customized ? 0 : 2, truncationType: .middle, constrainedSize: CGSize(width: max(1, card.contentWidth - (card.customized ? 18 : 0)), height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
 
                 if modelTitle == nil && !creatorButtonTitle.isEmpty {
                     textSpacing += creatorButtonTitleLayout.size.height + 13.0
                 }
                 
-                giftSize.height = titleLayout.size.height + textSpacing + clippedTextHeight + 164.0
-                
-                if let giftMessageBubbleSize {
-                    giftSize.height += giftMessageBubbleSize.height + 26.0
-
-                    if !creatorButtonTitle.isEmpty {
-                        giftSize.height += creatorButtonTitleLayout.size.height + 13.0
-                    }
-                } else if let _ = modelTitle {
-                    giftSize.height += 70.0
-                    
-                    if !creatorButtonTitle.isEmpty {
-                        giftSize.height += creatorButtonTitleLayout.size.height + 13.0
-                        //28.0
-                    }
+                var attributeHeights: (CGFloat, CGFloat, CGFloat)?
+                if modelTitle != nil && !hasGiftMessage {
+                    attributeHeights = (
+                        max(modelTitleLayoutAndApply?.0.size.height ?? 0, modelValueLayoutAndApply?.0.size.height ?? 0),
+                        max(backdropTitleLayoutAndApply?.0.size.height ?? 0, backdropValueLayoutAndApply?.0.size.height ?? 0),
+                        max(symbolTitleLayoutAndApply?.0.size.height ?? 0, symbolValueLayoutAndApply?.0.size.height ?? 0)
+                    )
                 }
-                
-                if !buttonTitle.isEmpty {
-                    giftSize.height += 48.0
-                } else if isStoryEntity {
-                    giftSize.height += 12.0
-                }
-                
-                if let _ = uniqueGift {
-                    giftSize.height -= 31.0
-                }
+                let cardFrames = card.arrange(
+                    textHeight: titleLayout.size.height + textSpacing + clippedTextHeight,
+                    creatorHeight: creatorButtonTitle.isEmpty ? 0 : creatorButtonTitleLayout.size.height + 13.0,
+                    commentHeight: giftMessageBubbleSize?.height,
+                    attributeHeights: attributeHeights,
+                    buttonTitle: buttonTitle.isEmpty ? nil : buttonTitleLayout.size,
+                    story: isStoryEntity,
+                    theme: uniqueGift != nil
+                )
+                giftSize.height = cardFrames.height
                 
                 var labelRects = labelLayout.linesRects()
                 if labelRects.count > 1 {
@@ -1264,8 +1309,8 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 for i in 0 ..< labelRects.count {
-                    labelRects[i] = labelRects[i].insetBy(dx: -7.0, dy: floor((labelRects[i].height - 22.0) / 2.0))
-                    labelRects[i].size.height = 22.0
+                    labelRects[i] = labelRects[i].insetBy(dx: -7.0, dy: floor((labelRects[i].height - serviceHeight) / 2.0))
+                    labelRects[i].size.height = serviceHeight
                     labelRects[i].origin.x = floor((labelLayout.size.width - labelRects[i].width) / 2.0)
                 }
 
@@ -1275,7 +1320,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                     if let (currentOffset, currentImage, currentRects) = cachedMaskBackgroundImage, currentRects == labelRects {
                         backgroundMaskImage = (currentOffset, currentImage)
                     } else {
-                        backgroundMaskImage = LinkHighlightingNode.generateImage(color: .black, inset: 0.0, innerRadius: 11.0, outerRadius: 11.0, rects: labelRects, useModernPathCalculation: false)
+                        backgroundMaskImage = LinkHighlightingNode.generateImage(color: .black, inset: 0.0, innerRadius: serviceRadius, outerRadius: serviceRadius, rects: labelRects, useModernPathCalculation: false)
                         backgroundMaskUpdated = true
                     }
                 } else {
@@ -1326,13 +1371,8 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                 animationSourceId = nil
                             }
                             
-                            var iconSize = CGSize(width: 160.0, height: 160.0)
-                            var iconOffset: CGFloat = 0.0
-                            if let _ = animationFile {
-                                iconSize = CGSize(width: 120.0, height: 120.0)
-                                iconOffset = 32.0
-                            }
-                            let animationFrame = CGRect(origin: CGPoint(x: mediaBackgroundFrame.minX + floorToScreenPixels((mediaBackgroundFrame.width - iconSize.width) / 2.0), y: mediaBackgroundFrame.minY - 16.0 + iconOffset), size: iconSize)
+                            let iconSize = CGSize(width: cardFrames.modelSide, height: cardFrames.modelSide)
+                            let animationFrame = CGRect(origin: CGPoint(x: mediaBackgroundFrame.minX + floorToScreenPixels((mediaBackgroundFrame.width - iconSize.width) / 2.0), y: mediaBackgroundFrame.minY + cardFrames.modelY), size: iconSize)
                             strongSelf.animationNode.frame = animationFrame
                             strongSelf.animationNode.isHidden = isStoryEntity || animationSourceId == nil
                             strongSelf.placeholderNode.isHidden = animationSourceId == nil
@@ -1459,7 +1499,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                             let labelFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((boundingWidth - labelLayout.size.width) / 2.0), y: 2.0), size: labelLayout.size)
                             strongSelf.labelNode.frame = labelFrame
                             
-                            let titleFrame = CGRect(origin: CGPoint(x: mediaBackgroundFrame.minX + floorToScreenPixels((mediaBackgroundFrame.width - titleLayout.size.width) / 2.0) , y: mediaBackgroundFrame.minY + 151.0), size: titleLayout.size)
+                            let titleFrame = CGRect(origin: CGPoint(x: mediaBackgroundFrame.minX + floorToScreenPixels((mediaBackgroundFrame.width - titleLayout.size.width) / 2.0) , y: mediaBackgroundFrame.minY + cardFrames.titleY), size: titleLayout.size)
                             strongSelf.titleNode.frame = titleFrame
                                                         
                             var clippingTextFrame = CGRect(origin: CGPoint(x: mediaBackgroundFrame.minX + floorToScreenPixels((mediaBackgroundFrame.width - subtitleLayout.size.width) / 2.0), y: titleFrame.maxY + textSpacing), size: CGSize(width: subtitleLayout.size.width, height: clippedTextHeight))
@@ -1639,7 +1679,6 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                             }
                             
                             let attributeSpacing: CGFloat = 6.0
-                            let attributeVerticalSpacing: CGFloat = 22.0
                             var attributeMidpoints: [CGFloat] = []
 
                             strongSelf.modelTitleTextNode.isHidden = modelTitleLayoutAndApply == nil
@@ -1661,7 +1700,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                             appendAttributeMidpoint(titleLayout: backdropTitleLayoutAndApply?.0, valueLayout: backdropValueLayoutAndApply?.0)
                             appendAttributeMidpoint(titleLayout: symbolTitleLayoutAndApply?.0, valueLayout: symbolValueLayoutAndApply?.0)
                             
-                            let middleX = attributeMidpoints.isEmpty ? mediaBackgroundFrame.width / 2.0 : attributeMidpoints.reduce(0, +) / CGFloat(attributeMidpoints.count)
+                            let middleX = card.customized || attributeMidpoints.isEmpty ? mediaBackgroundFrame.width / 2.0 : attributeMidpoints.reduce(0, +) / CGFloat(attributeMidpoints.count)
                             
                             let titleMaxX: CGFloat = mediaBackgroundFrame.minX + middleX - attributeSpacing / 2.0
                             let valueMinX: CGFloat = mediaBackgroundFrame.minX + middleX + attributeSpacing / 2.0
@@ -1700,35 +1739,37 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                 valueTextNode: strongSelf.modelValueTextNode,
                                 titleLayoutAndApply: modelTitleLayoutAndApply,
                                 valueLayoutAndApply: modelValueLayoutAndApply,
-                                yOffset: 10.0
+                                yOffset: cardFrames.firstRowY
                             )
                             positionAttributeNodes(
                                 titleTextNode: strongSelf.backdropTitleTextNode,
                                 valueTextNode: strongSelf.backdropValueTextNode,
                                 titleLayoutAndApply: backdropTitleLayoutAndApply,
                                 valueLayoutAndApply: backdropValueLayoutAndApply,
-                                yOffset: 10.0 + attributeVerticalSpacing
+                                yOffset: cardFrames.secondRowY
                             )
                             positionAttributeNodes(
                                 titleTextNode: strongSelf.symbolTitleTextNode,
                                 valueTextNode: strongSelf.symbolValueTextNode,
                                 titleLayoutAndApply: symbolTitleLayoutAndApply,
                                 valueLayoutAndApply: symbolValueLayoutAndApply,
-                                yOffset: 10.0 + attributeVerticalSpacing * 2
+                                yOffset: cardFrames.thirdRowY
                             )
  
-                            var buttonSize = CGSize(width: buttonTitleLayout.size.width + 38.0, height: 34.0)
-                            var buttonOriginY = clippingTextFrame.maxY + 10.0
-                            if let giftMessageBubbleSize {
-                                buttonOriginY = clippingTextFrame.maxY + attributesOffsetY + 15.0 + giftMessageBubbleSize.height + 18.0
-                            } else if modelTitleLayoutAndApply != nil {
-                                buttonOriginY = clippingTextFrame.maxY + attributesOffsetY + 80.0
+                            let buttonSize = cardFrames.buttonSize
+                            let buttonOriginY = clippingTextFrame.maxY + cardFrames.buttonY
+                            strongSelf.buttonTitleNode.frame = CGRect(origin: cardFrames.buttonTitleOrigin, size: buttonTitleLayout.size)
+                            strongSelf.buttonNode.cornerRadius = min(buttonSize.width, buttonSize.height) / 2
+                            let hitPadding = card.customized ? max(0, (44 - buttonSize.height) / 2) : 0
+                            let hitSides = card.customized ? max(0, (44 - buttonSize.width) / 2) : 0
+                            strongSelf.buttonNode.hitTestSlop = UIEdgeInsets(top: -hitPadding, left: -hitSides, bottom: -hitPadding, right: -hitSides)
+                            if let shimmer = strongSelf.shimmerEffectNode {
+                                shimmer.cornerRadius = strongSelf.buttonNode.cornerRadius
+                                shimmer.frame = CGRect(origin: .zero, size: buttonSize)
+                                shimmer.updateAbsoluteRect(shimmer.frame, within: buttonSize)
                             }
-                            strongSelf.buttonTitleNode.frame = CGRect(origin: CGPoint(x: 19.0, y: 8.0), size: buttonTitleLayout.size)
-                            
+
                             if let buttonIcon {
-                                buttonSize.width += 15.0
-                                
                                 let buttonIconNode: DefaultAnimatedStickerNodeImpl
                                 if let current = strongSelf.buttonIconNode {
                                     buttonIconNode = current
@@ -1751,9 +1792,8 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                     strongSelf.buttonIconNode = buttonIconNode
                                     buttonIconNode.playLoop()
                                 }
-                                let iconSize = CGSize(width: 20.0, height: 20.0)
-                                buttonIconNode.frame = CGRect(origin: CGPoint(x: buttonSize.width - iconSize.width - 13.0, y: 7.0), size: iconSize)
-                                buttonIconNode.updateLayout(size: iconSize)
+                                buttonIconNode.frame = cardFrames.buttonIconFrame
+                                buttonIconNode.updateLayout(size: cardFrames.buttonIconFrame.size)
                                 buttonIconNode.visibility = strongSelf.visibilityStatus == true
                                 buttonIconNode.dynamicColor = primaryTextColor
                             } else if let buttonIconNode = strongSelf.buttonIconNode {
@@ -1806,7 +1846,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                             
                             if strongSelf.mediaBackgroundContent == nil, let backgroundContent = item.controllerInteraction.presentationContext.backgroundNode?.makeBubbleBackground(for: .free) {
                                 backgroundContent.clipsToBounds = true
-                                backgroundContent.cornerRadius = 24.0
+                                backgroundContent.cornerRadius = card.radius
                                 
                                 strongSelf.mediaBackgroundContent = backgroundContent
                                 strongSelf.insertSubnode(backgroundContent, at: 0)
@@ -1818,13 +1858,14 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                     animation.animator.updateFrame(layer: backgroundContent.layer, frame: backgroundMaskFrame, completion: nil)
                                     backgroundContent.cornerRadius = 0.0
                                     
-                                    if strongSelf.mediaBackgroundMaskNode.image?.size != mediaBackgroundFrame.size {
+                                    if strongSelf.mediaBackgroundMaskNode.image?.size != backgroundMaskFrame.size || strongSelf.cachedMediaMaskRadius != card.radius {
+                                        strongSelf.cachedMediaMaskRadius = card.radius
                                         strongSelf.mediaBackgroundMaskNode.image = generateImage(backgroundMaskFrame.size, contextGenerator: { size, context in
                                             let bounds = CGRect(origin: .zero, size: size)
                                             context.clear(bounds)
                                             
                                             context.setFillColor(UIColor.black.cgColor)
-                                            context.addPath(UIBezierPath(roundedRect: bounds.insetBy(dx: 2.0, dy: 2.0), cornerRadius: 24.0).cgPath)
+                                            context.addPath(UIBezierPath(roundedRect: bounds.insetBy(dx: 2.0, dy: 2.0), cornerRadius: card.radius).cgPath)
                                             context.fillPath()
                                             
                                             if let ribbonImage = UIImage(bundleImageName: "Chat/Message/GiftRibbon"), let cgImage = ribbonImage.cgImage {
@@ -1837,7 +1878,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                 } else {
                                     animation.animator.updateFrame(layer: backgroundContent.layer, frame: mediaBackgroundFrame, completion: nil)
                                     backgroundContent.clipsToBounds = true
-                                    backgroundContent.cornerRadius = 24.0
+                                    backgroundContent.cornerRadius = card.radius
                                     backgroundContent.view.mask = nil
                                 }
                             }
@@ -1853,7 +1894,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                         subject: .custom(uniqueBackgroundColor, uniqueSecondBackgroundColor, uniquePatternColor, uniquePatternFile.fileId.id),
                                         files: files,
                                         isDark: false,
-                                        avatarCenter: CGPoint(x: patternSize.width / 2.0, y: 104.0),
+                                        avatarCenter: CGPoint(x: patternSize.width / 2.0, y: card.customized ? animationFrame.midY - mediaBackgroundFrame.minY - patternInset : 104.0),
                                         avatarScale: 1.0,
                                         defaultHeight: patternSize.height,
                                         avatarTransitionFraction: 0.0,
@@ -1863,8 +1904,8 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                     containerSize: patternSize
                                 )
                                 if let backgroundView = strongSelf.patternView.view {
+                                    backgroundView.layer.cornerRadius = max(0, card.radius - patternInset)
                                     if backgroundView.superview == nil {
-                                        backgroundView.layer.cornerRadius = 20.0
                                         backgroundView.clipsToBounds = true
                                         strongSelf.view.insertSubview(backgroundView, belowSubview: strongSelf.titleNode.view)
                                     }
@@ -1897,7 +1938,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                 }
                             }
                             
-                            let baseBackgroundFrame = labelFrame.offsetBy(dx: 0.0, dy: -11.0)
+                            let baseBackgroundFrame = labelFrame.offsetBy(dx: 0.0, dy: -serviceRadius)
                             if let (offset, image) = backgroundMaskImage {
                                 if strongSelf.backgroundNode == nil {
                                     if let backgroundNode = item.controllerInteraction.presentationContext.backgroundNode?.makeBubbleBackground(for: .free) {
@@ -2043,7 +2084,7 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
             }
         }
          
-        if self.buttonNode.frame.contains(point) || self.creatorButtonNode.frame.contains(point) {
+        if (!self.buttonNode.isHidden && self.buttonNode.frame.inset(by: self.buttonNode.hitTestSlop).contains(point)) || (!self.creatorButtonNode.isHidden && self.creatorButtonNode.frame.contains(point)) {
             return ChatMessageBubbleContentTapAction(content: .ignore)
         } else if self.textClippingNode.frame.contains(point) && !self.isExpanded && !self.moreTextNode.alpha.isZero {
             return ChatMessageBubbleContentTapAction(content: .custom({ [weak self] in

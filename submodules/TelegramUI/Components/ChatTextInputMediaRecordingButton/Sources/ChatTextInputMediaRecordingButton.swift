@@ -422,6 +422,14 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
         }
     }
     
+    public var composerImageScale: CGFloat = 1.0 {
+        didSet {
+            if self.composerImageScale != oldValue {
+                self.updateAnimation(previousMode: self.mode)
+            }
+        }
+    }
+
     private func updateAnimation(previousMode: ChatTextInputMediaRecordingButtonMode) {
         let image: UIImage?
         let theme = self.hidesOnLock ? defaultDarkColorPresentationTheme : self.theme
@@ -437,7 +445,7 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
         let size = self.bounds.size
         let iconSize: CGSize
         if let image = image {
-            iconSize = image.size
+            iconSize = CGSize(width: image.size.width * self.composerImageScale, height: image.size.height * self.composerImageScale)
         } else {
             iconSize = size
         }

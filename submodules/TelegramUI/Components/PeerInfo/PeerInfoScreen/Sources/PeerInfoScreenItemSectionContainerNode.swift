@@ -6,6 +6,7 @@ import AccountContext
 import TelegramPresentationData
 
 final class PeerInfoScreenItemSectionContainerNode: ASDisplayNode {
+    var interfaceScale: CGFloat = 1
     private let backgroundNode: ASDisplayNode
     private let topSeparatorNode: ASDisplayNode
     private let bottomSeparatorNode: ASDisplayNode
@@ -87,6 +88,7 @@ final class PeerInfoScreenItemSectionContainerNode: ASDisplayNode {
                 bottomItem = items[i + 1]
             }
             
+            itemNode.interfaceScale = self.interfaceScale
             let itemHeight = itemNode.update(context: context, width: width, safeInsets: safeInsets, presentationData: presentationData, item: item, topItem: topItem, bottomItem: bottomItem, hasCorners: hasCorners, transition: itemTransition)
             let itemFrame = CGRect(origin: CGPoint(x: 0.0, y: contentHeight), size: CGSize(width: width, height: itemHeight))
             itemTransition.updateFrame(node: itemNode, frame: itemFrame)

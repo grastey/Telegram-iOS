@@ -430,7 +430,12 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             var isEmoji = false
             if item.presentationData.largeEmoji && messageIsEligibleForLargeEmoji(EngineMessage(item.message)) {
                 let attributedText = NSAttributedString(string: item.message.text, font: item.presentationData.messageEmojiFont, textColor: .black)
-                textLayoutAndApply = textLayout(TextNodeLayoutArguments(attributedString: attributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: params.width, height: 90.0), alignment: .natural))
+                var emojiBounds = CGSize(width: params.width, height: 90.0)
+                if item.presentationData.ghostMetrics.emojiScale != 1.0 {
+                    emojiBounds.width = max(1.0, params.width - params.leftInset - params.rightInset - layoutConstants.avatarInset - 50.0)
+                    emojiBounds.height = .greatestFiniteMagnitude
+                }
+                textLayoutAndApply = textLayout(TextNodeLayoutArguments(attributedString: attributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: emojiBounds, alignment: .natural))
                 
                 imageSize = CGSize(width: textLayoutAndApply!.0.size.width, height: textLayoutAndApply!.0.size.height)
                 isEmoji = true

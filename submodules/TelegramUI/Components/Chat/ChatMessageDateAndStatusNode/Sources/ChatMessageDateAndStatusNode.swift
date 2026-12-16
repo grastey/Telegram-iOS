@@ -342,6 +342,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
 
     private var type: ChatMessageDateAndStatusType?
     private var theme: ChatPresentationThemeData?
+    private var renderedTimeBase: CGFloat?
     private var layoutSize: CGSize?
     
     private var tapGestureRecognizer: UITapGestureRecognizer?
@@ -397,6 +398,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
 
         let currentType = self.type
         let currentTheme = self.theme
+        let renderedTimeBase = self.renderedTimeBase
 
         let makeReplyCountLayout = TextNode.asyncLayout(self.replyCountNode)
         let makeStarsCountLayout = TextNode.asyncLayout(self.starsCountNode)
@@ -418,13 +420,14 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             var repliesImage: UIImage?
             var starsImage: UIImage?
 
-            let themeUpdated = arguments.presentationData.theme != currentTheme || arguments.type != currentType
+            let themeUpdated = arguments.presentationData.theme != currentTheme || arguments.type != currentType || arguments.presentationData.ghostMetrics.timeBase != renderedTimeBase
             
             let graphics = PresentationResourcesChat.principalGraphics(theme: arguments.presentationData.theme.theme, wallpaper: arguments.presentationData.theme.wallpaper, bubbleCorners: arguments.presentationData.chatBubbleCorners)
             let isDefaultWallpaper = serviceMessageColorHasDefaultWallpaper(arguments.presentationData.theme.wallpaper)
             let offset: CGFloat = -UIScreenPixel
             
-            let checkSize: CGFloat = floor(floor(arguments.presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
+            let timeBase = arguments.presentationData.ghostMetrics.timeBase
+            let checkSize: CGFloat = floor(timeBase * 11.0 / 17.0)
             
             let reactionColors: ReactionButtonComponent.Colors
             switch arguments.type {
@@ -614,10 +617,10 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                 updatedDateText = compactNumericCountString(impressionCount, decimalSeparator: arguments.presentationData.dateTimeFormat.decimalSeparator) + " " + updatedDateText
             }
             
-            let dateFont = Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
+            let dateFont = Font.regular(checkSize)
             let (date, dateApply) = dateLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: updatedDateText, font: dateFont, textColor: dateColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .middle, constrainedSize: arguments.constrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             
-            let checkOffset = floor(arguments.presentationData.fontSize.baseDisplaySize * 6.0 / 17.0)
+            let checkOffset = floor(timeBase * 6.0 / 17.0)
             
             let statusWidth: CGFloat
             
@@ -673,7 +676,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             if let outgoingStatus = outgoingStatus {
                 switch outgoingStatus {
                 case .Sending:
-                    statusWidth = floor(floor(arguments.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0))
+                    statusWidth = floor(timeBase * 13.0 / 17.0)
                     
                     if checkReadNode == nil {
                         checkReadNode = ASImageNode()
@@ -722,7 +725,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                         clockFrameNode = nil
                         clockMinNode = nil
                     } else {
-                        statusWidth = floor(floor(arguments.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0))
+                        statusWidth = floor(timeBase * 13.0 / 17.0)
                         
                         if checkReadNode == nil {
                             checkReadNode = ASImageNode()
@@ -966,7 +969,8 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                         reactions: mappedReactions,
                         colors: reactionColors,
                         isTag: arguments.areReactionsTags,
-                        constrainedWidth: arguments.constrainedSize.width
+                        constrainedWidth: arguments.constrainedSize.width,
+                        reactionScale: arguments.presentationData.ghostMetrics.reactionScale
                     )
                 } else {
                     reactionButtonsResult = reactionButtonsContainer.update(
@@ -1035,7 +1039,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                     let pack = packReactionRows(itemSizes, width: width, topInset: verticalReactionsInset)
                     let verticalInset: CGFloat
                     let resultingHeight: CGFloat
-                    if pack.lastRowWidth + layoutSize.width > width {
+                    if pack.lastRowWidth + layoutSize.width > width || layoutSize.height > (itemSizes.last?.height ?? 0.0) {
                         // The date does not fit beside the final reaction row, so it takes its own
                         // line underneath.
                         resultingHeight = verticalReactionsInset + pack.size.height + 1.0 + layoutSize.height
@@ -1059,6 +1063,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                         let leftOffset = boundingWidth - layoutSize.width
                         
                         strongSelf.theme = arguments.presentationData.theme
+                        strongSelf.renderedTimeBase = timeBase
                         strongSelf.type = arguments.type
                         strongSelf.layoutSize = layoutSize
                         

@@ -329,6 +329,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                 contentSize.height = 52.0
                 topInset += 4.0
             }
+            let settingsScale = GhostInterface.current.scale(.settings)
+            topInset *= settingsScale
+            contentSize.height = max(44, contentSize.height * settingsScale)
             
             var leftInset = 16.0 + params.leftInset
             if let _ = item.icon {

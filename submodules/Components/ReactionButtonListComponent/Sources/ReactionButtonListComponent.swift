@@ -376,6 +376,7 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
             var extractedSize: CGSize
             var counter: Counter?
             var isTag: Bool
+            var iconWidth: CGFloat
         }
         
         private struct AnimationState {
@@ -573,7 +574,7 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
                                 textOrigin = 36.0
                             }
                             
-                            var leftTextOrigin = textOrigin
+                            var leftTextOrigin = textOrigin + (layout.iconWidth - 20.0)
                             
                             for i in 0 ..< counterComponents.count {
                                 let component = counterComponents[i]
@@ -778,6 +779,7 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
     fileprivate final class Layout {
         struct Spec: Equatable {
             var component: ReactionButtonComponent
+            var reactionScale: CGFloat
         }
         
         let spec: Spec
@@ -825,10 +827,13 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
         
         static func calculate(spec: Spec, currentLayout: Layout?) -> Layout {
             let sideInsets: CGFloat = 11.0
-            let height: CGFloat = 30.0
+            // Measure the actual icon before packing; keep at least the
+            // original hit height and enough space for the 24 pt peer row.
+            let iconSide = floorToScreenPixels(20.0 * spec.reactionScale)
+            let height = max(30.0, iconSide + 10.0)
             let spacing: CGFloat = 2.0
             
-            let boundingImageSize = CGSize(width: 20.0, height: 20.0)
+            let boundingImageSize = CGSize(width: iconSide, height: iconSide)
             let imageSize: CGSize = boundingImageSize
             
             var counterComponents: [String] = []
@@ -959,7 +964,8 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
                 size: size,
                 extractedSize: extractedSize,
                 counter: backgroundCounter,
-                isTag: spec.component.isTag
+                isTag: spec.component.isTag,
+                iconWidth: imageSize.width
             )
             
             return Layout(
@@ -1300,11 +1306,11 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
         self.layout = layout
     }
     
-    public static func asyncLayout(_ item: ReactionNodePool.Item?) -> (ReactionButtonComponent) -> (size: CGSize, apply: (_ animation: ListViewItemUpdateAnimation, _ arguments: ReactionButtonsAsyncLayoutContainer.Arguments) -> ReactionNodePool.Item) {
+    public static func asyncLayout(_ item: ReactionNodePool.Item?, reactionScale: CGFloat = 1.0) -> (ReactionButtonComponent) -> (size: CGSize, apply: (_ animation: ListViewItemUpdateAnimation, _ arguments: ReactionButtonsAsyncLayoutContainer.Arguments) -> ReactionNodePool.Item) {
         let currentLayout = item?.view.layout
         
         return { component in
-            let spec = Layout.Spec(component: component)
+            let spec = Layout.Spec(component: component, reactionScale: reactionScale)
             
             let layout: Layout
             if let currentLayout = currentLayout, currentLayout.spec == spec {
@@ -1582,7 +1588,8 @@ public final class ReactionButtonsAsyncLayoutContainer {
         reactions: [ReactionButtonsAsyncLayoutContainer.Reaction],
         colors: ReactionButtonComponent.Colors,
         isTag: Bool,
-        constrainedWidth: CGFloat
+        constrainedWidth: CGFloat,
+        reactionScale: CGFloat = 1.0
     ) -> Result {
         var items: [Result.Item] = []
         var applyItems: [(key: MessageReaction.Reaction, size: CGSize, apply: (_ animation: ListViewItemUpdateAnimation, _ arguments: Arguments) -> ReactionNodePool.Item)] = []
@@ -1639,7 +1646,7 @@ public final class ReactionButtonsAsyncLayoutContainer {
                 }
             }
             
-            let viewLayout = ReactionButtonAsyncNode.asyncLayout(self.buttons[reaction.reaction.value])
+            let viewLayout = ReactionButtonAsyncNode.asyncLayout(self.buttons[reaction.reaction.value], reactionScale: reactionScale)
             let (size, apply) = viewLayout(ReactionButtonComponent(
                 context: context,
                 colors: colors,

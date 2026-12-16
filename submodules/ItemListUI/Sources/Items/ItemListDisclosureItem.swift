@@ -516,7 +516,7 @@ public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
                 additionalDetailLabelInfo = makeAdditionalDetailLabelLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: additionalDetailLabel, font: detailFont, textColor: additionalDetailColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: params.width - leftInset - detailRightInset, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             }
             
-            let verticalInset: CGFloat
+            var verticalInset: CGFloat
             if item.iconPeer != nil {
                 verticalInset = 6.0
             } else {
@@ -543,6 +543,8 @@ public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
                 }
             }
             
+            let settingsScale = GhostInterface.current.scale(.settings)
+            verticalInset *= settingsScale
             let titleSpacing: CGFloat = 1.0
             
             var height: CGFloat
@@ -558,6 +560,7 @@ public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
             if item.iconPeer != nil {
                 height = max(height, 40.0 + verticalInset * 2.0)
             }
+            if settingsScale != 1.0 { height = max(44, height) }
             
             switch item.style {
             case .plain:

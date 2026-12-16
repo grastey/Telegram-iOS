@@ -17,6 +17,7 @@ final class AccessoryItemIconButton: HighlightTrackingButton, GlassBackgroundVie
     private var theme: PresentationTheme
     private var strings: PresentationStrings
     private var width: CGFloat
+    var iconScale: CGFloat = 1.0
     private let iconImageView: GlassBackgroundView.ContentImageView
     private var textView: ImmediateTextView?
     private var tintMaskTextView: ImmediateTextView?
@@ -199,7 +200,8 @@ final class AccessoryItemIconButton: HighlightTrackingButton, GlassBackgroundVie
             self.iconImageView.image = updatedImage
             
             let bottomInset: CGFloat = 0.0
-            var imageFrame = CGRect(origin: CGPoint(x: floor((size.width - image.size.width) / 2.0), y: floor((size.height - image.size.height) / 2.0) - bottomInset), size: image.size)
+            let imageSize = CGSize(width: image.size.width * self.iconScale, height: image.size.height * self.iconScale)
+            var imageFrame = CGRect(origin: CGPoint(x: floor((size.width - imageSize.width) / 2.0), y: floor((size.height - imageSize.height) / 2.0) - bottomInset), size: imageSize)
             imageFrame.origin.y += insets.top
             if case .scheduledMessages = item {
                 imageFrame.origin.y += 1.0
@@ -208,7 +210,7 @@ final class AccessoryItemIconButton: HighlightTrackingButton, GlassBackgroundVie
             self.iconImageView.tintMask.frame = imageFrame
             
             if let animationView = self.animationView {
-                let width = AccessoryItemIconButton.calculateWidth(item: item, image: image, text: "", strings: self.strings)
+                let width = min(size.height, AccessoryItemIconButton.calculateWidth(item: item, image: image, text: "", strings: self.strings) * self.iconScale)
                 
                 let animationFrame = CGRect(origin: CGPoint(x: floor((size.width - width) / 2.0), y: floor((size.height - width) / 2.0) - bottomInset), size: CGSize(width: width, height: width))
                 
@@ -359,6 +361,6 @@ final class AccessoryItemIconButton: HighlightTrackingButton, GlassBackgroundVie
     }
     
     var buttonWidth: CGFloat {
-        return self.width
+        return self.width * max(1.0, self.iconScale)
     }
 }

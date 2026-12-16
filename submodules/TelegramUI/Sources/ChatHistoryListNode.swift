@@ -2742,22 +2742,32 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             return view?.get(AppConfiguration.self) ?? .defaultValue
         }
         
-        var didSetPresentationData = false
+        // Recreate the immutable chat presentation on editor commits, even if
+        // Telegram's theme and the wallpaper have not changed.
+        var previousPresentation: PresentationData?
+        var previousInterface: GhostInterface.Snapshot?
+        let interfaceUpdates = Signal<GhostInterface.Snapshot, NoError> { subscriber in
+            let token = NotificationCenter.default.addObserver(forName: GhostInterface.changed, object: nil, queue: .main) { _ in
+                subscriber.putNext(GhostInterface.current)
+            }
+            subscriber.putNext(GhostInterface.current)
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(token)
+            }
+        }
         self.presentationDataDisposable = (combineLatest(queue: .mainQueue(),
             updated |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_beginPresentationDataManagement_updated"),
-            appConfiguration |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_beginPresentationDataManagement_appConfiguration")
+            appConfiguration |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_beginPresentationDataManagement_appConfiguration"),
+            interfaceUpdates
         )
-        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, appConfiguration in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, appConfiguration, interface in
             if let strongSelf = self {
-                let previousTheme = strongSelf.currentPresentationData.theme
-                let previousStrings = strongSelf.currentPresentationData.strings
-                let previousWallpaper = strongSelf.currentPresentationData.theme.wallpaper
                 let previousAnimatedEmojiScale = strongSelf.currentPresentationData.animatedEmojiScale
-                
                 let animatedEmojiConfig = ChatHistoryAnimatedEmojiConfiguration.with(appConfiguration: appConfiguration)
-                
-                if !didSetPresentationData || previousTheme !== presentationData.theme || previousStrings !== presentationData.strings || previousWallpaper != presentationData.chatWallpaper || previousAnimatedEmojiScale != animatedEmojiConfig.scale {
-                    didSetPresentationData = true
+
+                if previousInterface != interface || previousPresentation !== presentationData || previousAnimatedEmojiScale != animatedEmojiConfig.scale {
+                    previousInterface = interface
+                    previousPresentation = presentationData
                     
                     let themeData = ChatPresentationThemeData(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper)
                     let chatPresentationData = ChatPresentationData(theme: themeData, fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: presentationData.chatBubbleCorners, animatedEmojiScale: animatedEmojiConfig.scale)

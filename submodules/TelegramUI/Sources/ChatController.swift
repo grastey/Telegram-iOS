@@ -759,6 +759,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.moreBarButton.isUserInteractionEnabled = true
         
         super.init(context: context, navigationBarPresentationData: navigationBarPresentationData)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.ghostStyleChanged(_:)), name: GhostInterface.changed, object: nil)
         
         self._hasGlassStyle = true
         
@@ -8463,6 +8464,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.chatDisplayNode.isScrollingLockedAtTop = isScrollingLockedAtTop
     }
     
+    @objc private func ghostStyleChanged(_ note: Notification) {
+        if self.isNodeLoaded, let layout = self.validLayout {
+            self.containerLayoutUpdated(layout, transition: .immediate)
+        }
+    }
+
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         self.suspendNavigationBarLayout = true
         super.containerLayoutUpdated(layout, transition: transition)

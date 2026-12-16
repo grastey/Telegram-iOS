@@ -2,6 +2,7 @@ import Foundation
 import SwiftSignalKit
 import CoreMedia
 import AVFoundation
+import Display
 import TelegramCore
 import TelegramAudio
 import UniversalMediaPlayer
@@ -521,9 +522,27 @@ final class ManagedAudioRecorderContext {
         self.start()
     }
     
+    private let voiceOptions = GhostVoice.load()
+    private var processor: GhostVoiceProcessor?
+    private var voiceFailed = false
+
+    private func encodeVoice(_ pcm: UnsafePointer<Int16>) {
+        self.processWaveformPreview(samples: pcm, count: GhostVoiceProcessor.frames)
+        let bytes = UnsafeMutableRawPointer(mutating: pcm).assumingMemoryBound(to: UInt8.self)
+        if !self.oggWriter.writeFrame(bytes, frameByteCount: UInt(GhostVoiceProcessor.frames * 2)) {
+            self.voiceFailed = true
+        }
+    }
+
+    private func flushVoice() {
+        do { try self.processor?.finish(self.encodeVoice) } catch { self.voiceFailed = true }
+        self.processor = nil
+    }
+
     private var resumeData: Data?
     func stop() {
         assert(self.queue.isCurrent())
+        self.flushVoice()
         
         let state = self.oggWriter.pause()
         
@@ -624,9 +643,17 @@ final class ManagedAudioRecorderContext {
                 self.audioBuffer.append(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), count: currentEncoderPacketSize)
                 break
             } else {
-                self.processWaveformPreview(samples: currentEncoderPacket.assumingMemoryBound(to: Int16.self), count: currentEncoderPacketSize / 2)
-                
-                self.oggWriter.writeFrame(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(currentEncoderPacketSize))
+                if self.voiceOptions.enabled && self.voiceOptions.values[3] > 0 {
+                    guard !self.voiceFailed else { return }
+                    if self.processor == nil { self.processor = GhostVoiceProcessor(self.voiceOptions) }
+                    guard let processor = self.processor else { self.voiceFailed = true; return }
+                    do {
+                        try processor.push(currentEncoderPacket.assumingMemoryBound(to: Int16.self), emit: self.encodeVoice)
+                    } catch { self.voiceFailed = true; return }
+                } else {
+                    self.processWaveformPreview(samples: currentEncoderPacket.assumingMemoryBound(to: Int16.self), count: currentEncoderPacketSize / 2)
+                    self.oggWriter.writeFrame(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(currentEncoderPacketSize))
+                }
                 
                 let timestamp = CACurrentMediaTime()
                 if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! < timestamp + 0.1 {
@@ -694,6 +721,8 @@ final class ManagedAudioRecorderContext {
     }
     
     func takeData() -> RecordedAudioData? {
+        self.flushVoice()
+        guard !self.voiceFailed else { return nil }
         if self.oggWriter.writeFrame(nil, frameByteCount: 0) {
             let scaledSamplesMemory = malloc(100 * 2)!
             let scaledSamples: UnsafeMutablePointer<Int16> = scaledSamplesMemory.assumingMemoryBound(to: Int16.self)

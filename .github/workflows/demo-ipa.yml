@@ -65,6 +65,12 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
           xcrun metal --version
+      - name: Check interface presets, gift geometry and offline voice processing
+        run: |
+          swiftc submodules/Display/Source/GhostInterface.swift submodules/Display/Source/GhostVoice.swift demo-tests/interface-voice-main.swift -o "$RUNNER_TEMP/interface-voice"
+          "$RUNNER_TEMP/interface-voice"
+          swiftc submodules/TelegramUI/Components/Chat/ChatMessageGiftBubbleContentNode/Sources/GhostGiftCardLayout.swift demo-tests/gift-geometry-main.swift -o "$RUNNER_TEMP/gift-geometry"
+          "$RUNNER_TEMP/gift-geometry"
       - name: Check Freddy command before device build
         run: |
           python3 demo-tests/chat-gift-assets-test.py

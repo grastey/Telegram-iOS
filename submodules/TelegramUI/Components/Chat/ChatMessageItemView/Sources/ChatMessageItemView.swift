@@ -36,6 +36,24 @@ public func chatMessageItemLayoutConstants(_ constants: (ChatMessageItemLayoutCo
     result.text.bubbleInsets.left = textInset
     result.text.bubbleInsets.right = textInset
     result.instantVideo.dimensions = params.width > 320.0 ? constants.1.instantVideo.dimensions : constants.0.instantVideo.dimensions
+
+    let metrics = presentationData.ghostMetrics
+    if metrics.bubbleScale != 1.0 {
+        // Grow from the inside. This leaves room for avatars, replies, the
+        // share button and selection controls on narrow or split screens.
+        let horizontalInset = min(0.075 * params.width, max(7.0, textInset * metrics.bubbleScale))
+        result.text.bubbleInsets.left = horizontalInset
+        result.text.bubbleInsets.right = horizontalInset
+        result.text.bubbleInsets.top = max(4.0, result.text.bubbleInsets.top * metrics.bubbleScale)
+        result.text.bubbleInsets.bottom = max(4.0, result.text.bubbleInsets.bottom * metrics.bubbleScale)
+        result.bubble.minimumSize.height = max(33.0, ceil(result.bubble.minimumSize.height * metrics.bubbleScale))
+    }
+    result.bubble.defaultSpacing *= metrics.spacing
+    // Native merged spacing is zero; multiplicative scaling alone would
+    // therefore have no effect in conversations with consecutive messages.
+    result.bubble.mergedSpacing += max(0.0, metrics.spacing - 1.0) * 3.0
+    result.timestampHeaderHeight += metrics.dateHeight - 20.0
+    result.timestampDateAndTopicHeaderHeight += 2.0 * (metrics.dateHeight - 20.0)
     return result
 }
 

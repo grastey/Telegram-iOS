@@ -257,7 +257,8 @@ public final class MessageReactionButtonsNode: ASDisplayNode {
             reactions: mappedReactions,
             colors: reactionColors,
             isTag: isTag,
-            constrainedWidth: constrainedWidth
+            constrainedWidth: constrainedWidth,
+            reactionScale: presentationData.ghostMetrics.reactionScale
         )
         
         let itemSpacing: CGFloat = 6.0

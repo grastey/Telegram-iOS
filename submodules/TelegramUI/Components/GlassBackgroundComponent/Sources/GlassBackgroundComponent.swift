@@ -269,6 +269,25 @@ public class GlassBackgroundView: UIView {
             self.innerInset = innerInset
         }
 
+        /// UIKit exposes two glass materials, not a Gaussian radius. Use the native material
+        /// and tune its tint between levels. Never fade the text, controls, or the effect view.
+        public func chatGlass(isDark: Bool, opacity: CGFloat, intensity: CGFloat) -> TintColor {
+            if opacity == 1.0 && intensity == 1.0 { return self }
+            let base = self.nativeEffect(isDark: isDark)
+            let clear = base.isClear || intensity < 0.5 || opacity < 0.5
+            let color = base.color ?? UIColor(white: isDark ? 0.0 : 1.0, alpha: 0.0)
+            let tint: UIColor
+            if #available(iOS 26.0, *) {
+                let alpha = color.cgColor.alpha * opacity * intensity
+                let frost = clear && !base.isClear ? 0.32 * intensity * opacity : 0.0
+                tint = color.withAlphaComponent(min(1.0, alpha + frost))
+            } else {
+                let strength = (base.isClear ? 0.12 : (isDark ? 0.85 : 0.7)) * intensity * opacity
+                tint = UIColor(white: isDark ? 0.11 : 1.0, alpha: strength)
+            }
+            return TintColor(kind: .custom(style: clear ? .clear : .default, color: tint), innerColor: self.innerColor, innerInset: self.innerInset)
+        }
+
         /// The native glass effect this tint gives: whether its style is `.clear` (else `.regular`), and its tint color.
         func nativeEffect(isDark: Bool) -> (isClear: Bool, color: UIColor?) {
             switch self.kind {

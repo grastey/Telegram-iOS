@@ -590,7 +590,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let previousPanelStatusData = self.currentPanelStatusData
         self.currentPanelStatusData = panelStatusData.0
         
-        let avatarSize: CGFloat = presentedInFormSheet ? 200.0 : 100.0
+        let appearance = GhostInterface.current
+        let avatarSize: CGFloat = presentedInFormSheet ? 200.0 : (isMediaOnly || state.isEditing ? 100.0 : floor(100.0 * appearance.scale(isSettings ? .settings : .profile)))
         self.avatarSize = avatarSize
         
         var contentOffset = contentOffset
