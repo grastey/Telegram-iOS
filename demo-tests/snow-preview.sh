@@ -39,13 +39,13 @@ REC=$!
 for i in $(seq 1 100); do if grep -q 'Recording started' "$OUT/record.log"; then break; fi; sleep .1; done
 xcrun simctl launch "$UDID" dev.grastey.SnowPreview
 DATA=$(xcrun simctl get_app_container "$UDID" dev.grastey.SnowPreview data)
-for i in $(seq 1 60); do
+for i in $(seq 1 180); do
   if [ -s "$DATA/Documents/snow-qa.json" ]; then break; fi
   sleep 0.5
 done
 xcrun simctl io "$UDID" screenshot "$OUT/simulator.png"
 if [ ! -s "$DATA/Documents/snow-qa.json" ]; then
-  echo "SnowPreview did not finish within 30 seconds." >&2
+  echo "SnowPreview did not finish within 90 seconds." >&2
   xcrun simctl spawn "$UDID" log show --last 45s --predicate 'process == "SnowPreview"' >"$OUT/preview.log" || true
   exit 1
 fi

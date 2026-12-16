@@ -44,7 +44,7 @@ final class SnowPreviewController: UIViewController {
         self.snow.frame = self.view.bounds
         self.snow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.view.addSubview(self.snow)
-        for (index, text) in ["Сообщение остаётся над снегом", "Снег поверх светлых обоев"].enumerated() {
+        for (index, text) in ["РЎРѕРѕР±С‰РµРЅРёРµ РѕСЃС‚Р°С‘С‚СЃСЏ РЅР°Рґ СЃРЅРµРіРѕРј", "РЎРЅРµРі РїРѕРІРµСЂС… СЃРІРµС‚Р»С‹С… РѕР±РѕРµРІ"].enumerated() {
             let bubble = UILabel(frame: CGRect(x: 24, y: CGFloat(240 + index * 110), width: self.view.bounds.width - 48, height: 76))
             bubble.backgroundColor = .white
             bubble.textColor = .black
@@ -60,27 +60,31 @@ final class SnowPreviewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.capture("00-off") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        // Wait relative to the previous PNG write even on a slow simulator.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            self.capture("00-off")
+            try? await Task.sleep(nanoseconds: 600_000_000)
             self.options.enabled = true
             GhostGramSnowSettings.setOptions(self.options, accountId: self.accountId)
             self.results["seededImmediately"] = self.snow.visibleParticleCount > 0
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.capture("01-flakes") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.capture("02-motion") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.3) {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            self.capture("01-flakes")
+            try? await Task.sleep(nanoseconds: 1600_000_000)
+            self.capture("02-motion")
+            try? await Task.sleep(nanoseconds: 500_000_000)
             self.options.style = 0
             GhostGramSnowSettings.setOptions(self.options, accountId: self.accountId)
             self.results["circlesSeeded"] = self.snow.visibleParticleCount > 0
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) { self.capture("03-circles") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            self.capture("03-circles")
+            try? await Task.sleep(nanoseconds: 500_000_000)
             self.options.enabled = false
             GhostGramSnowSettings.setOptions(self.options, accountId: self.accountId)
             self.results["disabledClearsParticles"] = self.snow.visibleParticleCount == 0
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.7) { self.capture("04-disabled") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.2) {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            self.capture("04-disabled")
+            try? await Task.sleep(nanoseconds: 400_000_000)
             self.options.enabled = true
             GhostGramSnowSettings.setOptions(self.options, accountId: self.accountId)
             self.snow.removeFromSuperview()
