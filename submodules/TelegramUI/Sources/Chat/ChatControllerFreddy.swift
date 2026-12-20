@@ -77,6 +77,8 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
     private var cues: [(Double, StarGift, String, [MessageTextEntity])] = []
     private let preparation = MetaDisposable()
     private var generation = 0
+    private var intro: [StudioIntro] = []
+    private var introFrames: [EngineMessage] = []
     private var frames: [EngineMessage] = []
     private var recordingTimes: [Int] = []
     private var firstTap: TimeInterval?
@@ -158,6 +160,8 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         }
         let lines = text.split(whereSeparator: { $0.isNewline }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard lines.first == "GHOSTGRAM" else { menu("Первая строка должна быть GHOSTGRAM."); return }
+        intro.removeAll()
+        introFrames.removeAll()
         cues.removeAll()
         rows.removeAll()
         collectibles.removeAll()
@@ -170,6 +174,11 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
                 continue
             }
             let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if let item = StudioIntro.parse(parts), rows.isEmpty {
+                guard intro.count < 20 else { menu("До 20 сообщений во вступлении."); return }
+                intro.append(item)
+                continue
+            }
             let time = parts[0].components(separatedBy: ":")
             guard parts.count == 3, time.count == 2, let m = Int(time[0]), (0...30).contains(m),
                   let s = Double(time[1]), s >= 0, s < 60, Double(m)*60+s > (rows.last?.time ?? -1),
@@ -234,12 +243,69 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         NotificationCenter.default.removeObserver(self)
         menu(reason)
     }
+    private func prepareIntro(_ chat: ChatControllerImpl) {
+        guard case let .peer(id) = chat.chatLocation,
+              let peer = chat.presentationInterfaceState.renderedPeer?.peer, peer.id == id else {
+            loadFailed("Открой личный чат заново."); return
+        }
+        let token = generation
+        let item = intro[introFrames.count]
+        let owner = chat.context.account.peerId
+        label.text = "Вступление · \(introFrames.count + 1) из \(intro.count)"
+        let source: Signal<EngineMessage?, NoError>
+        var text = ""
+        var required = 0
+        if item.kind == "Текст" {
+            source = .single(nil)
+            let pattern = try! NSRegularExpression(pattern: #"\{([0-9]{8,19})\}"#)
+            let range = NSRange(location: 0, length: item.value.utf16.count)
+            required = pattern.numberOfMatches(in: item.value, range: range)
+            text = pattern.stringByReplacingMatches(in: item.value, range: range, withTemplate: " $1 ").trimmingCharacters(in: .whitespaces)
+        } else {
+            let parts = item.value.components(separatedBy: ":")
+            guard parts.count == 3, parts[0] == String(owner.toInt64()), parts[1] == String(id.toInt64()),
+                  let number = Int32(parts[2]), number > 0 else {
+                loadFailed("Медиа вступления доступно только в исходном чате. Выбери его заново."); return
+            }
+            let messageId = EngineMessage.Id(peerId: id, namespace: Namespaces.Message.Cloud, id: number)
+            source = chat.context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
+        }
+        let me = chat.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: owner))
+        let caption = FreddyGift.resolveCaption(account: chat.context.account, text: text, entities: [])
+        let pending = combineLatest(me, source, caption)
+        |> take(1)
+        |> timeout(20.0, queue: .mainQueue(), alternate: .single((nil, nil, ("", []))))
+        |> deliverOnMainQueue
+        preparation.set(pending.start(next: { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self, self.active, self.generation == token else { return }
+                guard let account = result.0, result.2.1.count >= required else {
+                    self.loadFailed("Не удалось загрузить вступление. Проверь подключение и эмодзи."); return
+                }
+                if item.kind != "Текст" {
+                    guard let message = result.1, FreddyGift.introKind(message) == item.kind else {
+                        self.loadFailed("Медиа вступления недоступно. Выбери другое в редакторе."); return
+                    }
+                }
+                let frame = FreddyGift.introMessage(peer: EnginePeer(peer), account: account, outgoing: item.outgoing,
+                    serial: self.takeNumber * 256 + 201 + Int32(self.introFrames.count),
+                    text: result.2.0, entities: result.2.1, source: result.1)
+                self.introFrames.append(frame)
+                self.prepareNext()
+            }
+        }))
+    }
     private func prepareNext() {
         guard active, let chat = chat else { return }
+        if cues.count == rows.count && introFrames.count < intro.count {
+            prepareIntro(chat)
+            return
+        }
         guard cues.count < rows.count else {
             preparation.set(nil)
             label.font = .boldSystemFont(ofSize: 64)
-            chat.chatDisplayNode.historyNode.studioFrames.set(.single([]))
+            frames = introFrames
+            chat.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
             chat.chatDisplayNode.historyNode.scrollToEndOfHistory()
             schedule(.now() + 0.4) { $0.tick($0.countdown) }
             return
@@ -384,7 +450,8 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
                 self.firstTap = nil
                 self.index = 0
                 self.takeNumber = Int32.random(in: 1...500000)
-                self.chat?.chatDisplayNode.historyNode.studioFrames.set(.single([]))
+                self.frames = self.introFrames
+                self.chat?.chatDisplayNode.historyNode.studioFrames.set(.single(self.frames))
                 self.label.isHidden = false
                 self.schedule(.now() + 0.45) { $0.tick($0.countdown) }
             })
@@ -431,6 +498,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         }
         if index == cues.count {
             var lines = ["GHOSTGRAM", "countdown=\(countdown)"]
+            lines.append(contentsOf: intro.map { $0.line })
             for (i, row) in rows.enumerated() {
                 let ms = recordingTimes.count == rows.count ? recordingTimes[i] : Int((row.time*1000).rounded())
                 let time = String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)

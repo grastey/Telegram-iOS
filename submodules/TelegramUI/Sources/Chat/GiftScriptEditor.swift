@@ -20,6 +20,19 @@ private final class StudioEmoji: NSTextAttachment {
     required init?(coder: NSCoder) { return nil }
 }
 
+struct StudioIntro: Codable {
+    var outgoing: Bool
+    var kind: String
+    var value: String
+    var line: String { (outgoing ? "я" : "они") + " | " + kind + " | " + value }
+    static func parse(_ parts: [String]) -> StudioIntro? {
+        guard parts.count == 3, ["я", "они"].contains(parts[0]),
+              ["Текст", "Стикер", "Фото", "GIF"].contains(parts[1]),
+              !parts[2].isEmpty, parts[2].count <= 1024 else { return nil }
+        return StudioIntro(outgoing: parts[0] == "я", kind: parts[1], value: parts[2])
+    }
+}
+
 private struct StudioScript: Codable {
     struct Cue: Codable {
         var time: String
@@ -30,10 +43,14 @@ private struct StudioScript: Codable {
     var name = "Новый сценарий"
     var countdown = 5
     var cues: [Cue] = []
+    var intro: [StudioIntro]?
     var symbols: [String: String]?
 
     var text: String {
-        (["GHOSTGRAM", "countdown=\(countdown)"] + cues.map { "\($0.time) | \($0.gift) | \($0.caption)" }).joined(separator: "\n")
+        var lines = ["GHOSTGRAM", "countdown=\(countdown)"]
+        lines.append(contentsOf: (intro ?? []).map { $0.line })
+        lines.append(contentsOf: cues.map { "\($0.time) | \($0.gift) | \($0.caption)" })
+        return lines.joined(separator: "\n")
     }
 
     static func seconds(_ value: String) -> Double? {
@@ -177,6 +194,13 @@ final class GiftScriptEditor: UIView {
                 continue
             }
             let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if let item = StudioIntro.parse(parts), script.cues.isEmpty {
+                var items = script.intro ?? []
+                guard items.count < 20 else { status.text = "До 20 сообщений во вступлении."; return }
+                items.append(item)
+                script.intro = items
+                continue
+            }
             guard parts.count == 3, script.cues.count < 200 else { status.text = "Проверь строку №\(i+2)."; return }
             script.cues.append(.init(time: parts[0], gift: parts[1], caption: parts[2]))
         }
@@ -217,6 +241,7 @@ final class GiftScriptEditor: UIView {
             }
         })
         timer.showsMenuAsPrimaryAction = true
+        row(button("Вступление · \(draft.intro?.count ?? 0)", "bubble.left.and.bubble.right") { $0.introPage() })
         row(timer, button("Добавить", "plus") { $0.cuePage(nil) })
         row(button("Список", "chevron.left") { $0.confirm("Выйти без сохранения?") { $0.home() } },
             button("Копировать", "doc.on.doc") { editor in
@@ -243,27 +268,13 @@ final class GiftScriptEditor: UIView {
         page(title)
         row(button("Отмена", "xmark") { $0.timeline() }, button("Да", "checkmark") { perform($0) })
     }
-    private func cuePage(_ index: Int?) {
-        page(index.map { "Подарок №\($0+1)" } ?? "Добавить подарок")
-        let old = index.map { draft.cues[$0] }
-        let next = (draft.cues.last.flatMap { StudioScript.seconds($0.time) } ?? -3) + 3
-        let ms = Int((next * 1000).rounded())
-        let initial = String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
-        let time = field(old?.time ?? initial, "Время · 00:03.250")
-        let gift = field(old?.gift ?? "мишка", "Команда или ссылка t.me/nft/…")
-        let catalog = button("Выбрать подарок", "gift") { _ in }
-        catalog.menu = UIMenu(children: LocalCommandGift.all.compactMap { item -> UIAction? in
-            guard let alias = item.aliases.first else { return nil }
-            return UIAction(title: item.title) { [weak gift] _ in gift?.text = String(alias.dropFirst()) }
-        })
-        catalog.showsMenuAsPrimaryAction = true
-        row(catalog)
+    private func emojiField(_ initialText: String, _ accessibility: String) -> UITextView {
         let caption = UITextView()
         caption.font = .preferredFont(forTextStyle: .body)
         caption.backgroundColor = .secondarySystemGroupedBackground
         caption.layer.cornerRadius = 12
-        caption.accessibilityLabel = "Подпись к подарку"
-        let content = NSMutableAttributedString(string: old?.caption ?? "", attributes: [
+        caption.accessibilityLabel = accessibility
+        let content = NSMutableAttributedString(string: initialText, attributes: [
             .font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor.label
         ])
         if let pattern = try? NSRegularExpression(pattern: #"\{([0-9]{8,19})\}"#) {
@@ -284,6 +295,93 @@ final class GiftScriptEditor: UIView {
             self.pickEmoji(source: source, caption: caption)
         }, for: .touchUpInside)
         row(premium)
+        return caption
+    }
+
+    private func introPage() {
+        page("Вступление")
+        row(button("К сценарию", "chevron.left") { $0.timeline() })
+        let hint = UILabel()
+        hint.font = .preferredFont(forTextStyle: .footnote)
+        hint.textColor = .secondaryLabel
+        hint.numberOfLines = 0
+        hint.text = "Сообщения появятся до первого подарка. Нажми на реплику, чтобы поменять сторону. Медиа доступны только в исходном чате."
+        list.addArrangedSubview(hint)
+        let items = draft.intro ?? []
+        for (index, item) in items.enumerated() {
+            let title = item.kind == "Текст" ? String(item.value.prefix(42)) : item.kind
+            row(button("\(index + 1). \(item.outgoing ? "Я" : "Собеседник") · \(title)", "arrow.left.arrow.right") { editor in
+                editor.draft.intro?[index].outgoing.toggle()
+                editor.introPage()
+            })
+            row(button("Выше", "arrow.up") { editor in
+                if index > 0 { editor.draft.intro?.swapAt(index, index - 1); editor.introPage() }
+            }, button("Удалить", "trash") { editor in
+                editor.draft.intro?.remove(at: index)
+                editor.introPage()
+            })
+        }
+        guard items.count < 20 else { status.text = "До 20 сообщений."; return }
+        let side = UISegmentedControl(items: ["Собеседник", "Я"])
+        side.selectedSegmentIndex = 0
+        list.addArrangedSubview(side)
+        let caption = emojiField("", "Текст вступления")
+        row(button("Добавить текст", "plus.bubble") { editor in
+            let raw = NSMutableString(string: caption.textStorage.string)
+            caption.textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: caption.textStorage.length), options: .reverse) { value, range, _ in
+                if let icon = value as? StudioEmoji { raw.replaceCharacters(in: range, with: icon.marker) }
+            }
+            let value = (raw as String).components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            guard !value.isEmpty, value.count <= 1024 else { editor.status.text = "Введи от 1 до 1024 символов."; return }
+            editor.draft.intro = items + [StudioIntro(outgoing: side.selectedSegmentIndex == 1, kind: "Текст", value: value)]
+            editor.introPage()
+        })
+        let media = button("Стикер, фото или GIF из чата", "photo") { _ in }
+        var actions: [UIAction] = []
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM HH:mm:ss"
+        if let chat = chat {
+            let owner = chat.context.account.peerId.toInt64()
+            chat.chatDisplayNode.historyNode.forEachMessageInCurrentHistoryView { raw in
+                guard let kind = FreddyGift.introKind(EngineMessage(raw)) else { return true }
+                let date = formatter.string(from: Date(timeIntervalSince1970: Double(raw.timestamp)))
+                let value = "\(owner):\(raw.id.peerId.toInt64()):\(raw.id.id)"
+                actions.append(UIAction(title: "\(kind) · \(date)") { [weak self] _ in
+                    self?.draft.intro = items + [StudioIntro(outgoing: side.selectedSegmentIndex == 1, kind: kind, value: value)]
+                    self?.introPage()
+                })
+                return true
+            }
+        }
+        if actions.isEmpty {
+            media.configuration?.title = "В загруженной части чата нет медиа"
+            media.isEnabled = false
+        } else {
+            media.menu = UIMenu(children: actions)
+            media.showsMenuAsPrimaryAction = true
+        }
+        row(media)
+        if !items.isEmpty {
+            row(button("Готово", "checkmark") { $0.timeline() })
+        }
+    }
+
+    private func cuePage(_ index: Int?) {
+        page(index.map { "Подарок №\($0+1)" } ?? "Добавить подарок")
+        let old = index.map { draft.cues[$0] }
+        let next = (draft.cues.last.flatMap { StudioScript.seconds($0.time) } ?? -3) + 3
+        let ms = Int((next * 1000).rounded())
+        let initial = String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+        let time = field(old?.time ?? initial, "Время · 00:03.250")
+        let gift = field(old?.gift ?? "мишка", "Команда или ссылка t.me/nft/…")
+        let catalog = button("Выбрать подарок", "gift") { _ in }
+        catalog.menu = UIMenu(children: LocalCommandGift.all.compactMap { item -> UIAction? in
+            guard let alias = item.aliases.first else { return nil }
+            return UIAction(title: item.title) { [weak gift] _ in gift?.text = String(alias.dropFirst()) }
+        })
+        catalog.showsMenuAsPrimaryAction = true
+        row(catalog)
+        let caption = emojiField(old?.caption ?? "", "Подпись к подарку")
         let commit: (GiftScriptEditor) -> Bool = { editor in
                 let stamp = (time.text ?? "").trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
                 let key = (gift.text ?? "").trimmingCharacters(in: .whitespaces)

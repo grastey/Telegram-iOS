@@ -7,7 +7,7 @@ public final class GhostGramSnowView: UIView {
     private var particles: [CALayer] = []
     private var observers: [NSObjectProtocol] = []
     private var appliedMotion = false
-    private var appliedSaving = false
+    private var appliedLowPower = false
     private var options = GhostGramSnowSettings.Options()
     private var appliedSize = CGSize.zero
     private var appliedOptions: GhostGramSnowSettings.Options?
@@ -86,11 +86,12 @@ public final class GhostGramSnowView: UIView {
         self.options = GhostGramSnowSettings.options(accountId: self.accountId)
         let visible = self.options.enabled && self.options.density > 0 && self.options.opacity > 0 &&
             self.window != nil && self.bounds.width > 0 && self.bounds.height > 0
-        let saving = self.options.saveEnergy && ProcessInfo.processInfo.isLowPowerModeEnabled
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let saving = self.options.saveEnergy && lowPower
         let moving = UIApplication.shared.applicationState == .active &&
             (!UIAccessibility.isReduceMotionEnabled || self.options.animateWithReducedMotion == true)
         guard !visible || self.appliedSize != self.bounds.size || self.appliedOptions != self.options ||
-                self.appliedMotion != moving || self.appliedSaving != saving else { return }
+                self.appliedMotion != moving || self.appliedLowPower != lowPower else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -101,7 +102,7 @@ public final class GhostGramSnowView: UIView {
         appliedOptions = options
         appliedSize = bounds.size
         appliedMotion = moving
-        appliedSaving = saving
+        appliedLowPower = lowPower
 
         let area = min(2, max(0.5, Double(bounds.width * bounds.height) / 350_000))
         let count = min(saving ? 65 : 180, max(12, Int((22 + options.density * 135) * area * (saving ? 0.55 : 1))))
@@ -113,6 +114,13 @@ public final class GhostGramSnowView: UIView {
         let image = options.color == 0 ? base : base.withTintColor(tint, renderingMode: .alwaysOriginal)
         let width = Double(bounds.width)
         let height = Double(bounds.height)
+        let peak = Float(window?.screen.maximumFramesPerSecond ?? 60)
+        let highRefresh = !options.saveEnergy && !lowPower && peak > 60
+        func configureRefresh(_ animation: CAAnimation) {
+            if #available(iOS 15.0, *), highRefresh {
+                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: peak, preferred: peak)
+            }
+        }
         for _ in 0..<count {
             let depth = Double.random(in: 0...1)
             let diameter = CGFloat((flake ? 12 + options.size * 18 : 2 + options.size * 7) * (0.75 + depth * options.depth * 0.7))
@@ -136,6 +144,7 @@ public final class GhostGramSnowView: UIView {
                 motion.timeOffset = duration * phase
                 motion.repeatCount = .infinity
                 motion.timingFunction = CAMediaTimingFunction(name: .linear)
+                configureRefresh(motion)
                 particle.add(motion, forKey: path)
             }
             let velocity = (16 + options.speed * 64) * (0.65 + depth * options.depth * 0.8)
@@ -156,6 +165,7 @@ public final class GhostGramSnowView: UIView {
                 drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 drift.autoreverses = true
                 drift.repeatCount = .infinity
+                configureRefresh(drift)
                 particle.add(drift, forKey: "flutter")
             }
             let spin = options.wind * 0.3 + options.flutter * 0.4

@@ -104,6 +104,36 @@ public enum FreddyGift {
         return EngineMessage(raw.withUpdatedText("").withUpdatedMedia([action]))
     }
 
+    public static func introKind(_ message: EngineMessage) -> String? {
+        let raw = message._asMessage()
+        guard raw.id.namespace == Namespaces.Message.Cloud, !raw.isCopyProtected(),
+              !raw.containsSecretMedia, raw.media.count == 1 else { return nil }
+        if raw.media.first is TelegramMediaImage { return "Фото" }
+        if let file = raw.media.first as? TelegramMediaFile {
+            if file.isSticker || file.isAnimatedSticker || file.isVideoSticker { return "Стикер" }
+            if file.isAnimated || file.mimeType == "image/gif" { return "GIF" }
+        }
+        return nil
+    }
+
+    public static func introMessage(peer: EnginePeer, account: EnginePeer, outgoing: Bool, serial: Int32,
+                                    text: String, entities: [MessageTextEntity], source: EngineMessage?) -> EngineMessage {
+        let author = outgoing ? account : peer
+        var peers = SimpleDictionary<PeerId, Peer>()
+        peers[peer.id] = peer._asPeer()
+        peers[account.id] = account._asPeer()
+        let attributes: [MessageAttribute] = entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]
+        let message = Message(stableId: UInt32.max - UInt32(serial), stableVersion: 0,
+            id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Local, id: Int32.max - serial),
+            globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+            timestamp: Int32(clamping: Int64(Date().timeIntervalSince1970)), flags: outgoing ? [] : [.Incoming],
+            tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+            author: author._asPeer(), text: text, attributes: attributes, media: source?.media ?? [], peers: peers,
+            associatedMessages: SimpleDictionary<MessageId, Message>(), associatedMessageIds: [],
+            associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineMessage(message)
+    }
+
     public static func studioMessage(author peer: EnginePeer, accountId: EnginePeer.Id, serial: Int32, gift: StarGift, text: String, entities: [MessageTextEntity]) -> EngineMessage {
         let author = peer._asPeer()
         let id = peer.id
