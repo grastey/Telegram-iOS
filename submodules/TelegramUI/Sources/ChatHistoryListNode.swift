@@ -682,7 +682,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     private var presentationDataDisposable: Disposable?
     
     // nil restores the live conversation. A take never enters Postbox.
-    let studioFrames = Promise<[Message]?>(nil)
+    let studioFrames = Promise<[EngineMessage]?>(nil)
     private let historyAppearsClearedPromise = ValuePromise<Bool>(false)
     var historyAppearsCleared: Bool = false {
         didSet {
@@ -2391,7 +2391,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 let filteredEntries: [ChatHistoryEntry]
                 if let frames = studioFrames {
                     let cards: [ChatHistoryEntry] = frames.map { message in
-                        .MessageEntry(message, chatPresentationData, true, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false))
+                        .MessageEntry(message._asMessage(), chatPresentationData, true, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false))
                     }
                     filteredEntries = reverse ? Array(cards.reversed()) : cards
                 } else {

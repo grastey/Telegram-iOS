@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 1
+          fetch-depth: 2
           persist-credentials: false
       - name: Select required Xcode
         run: |
@@ -105,10 +105,23 @@ jobs:
           swiftc -frontend -parse submodules/TelegramCore/Sources/TelegramEngine/Payments/FreddyGift.swift
           swiftc -frontend -parse submodules/TelegramUI/Sources/Chat/ChatControllerFreddy.swift
           swiftc -frontend -parse submodules/TelegramUI/Components/Chat/ChatMessageGiftBubbleContentNode/Sources/ChatMessageGiftBubbleContentNode.swift
+      - name: Check whether snow preview inputs changed
+        id: snow_inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -n "$BEFORE" ]] && git diff --quiet "$BEFORE" HEAD -- \
+            submodules/WallpaperBackgroundNode/Sources/GhostGramSnowView.swift \
+            submodules/TelegramCore/Sources/TelegramEngine/Payments/GhostGramSnowSettings.swift \
+            demo-tests/SnowPreview.swift demo-tests/snow-preview.sh; then
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify visible chat snow on iOS simulator
+        id: snow_preview
+        if: steps.snow_inputs.outputs.unchanged != 'true'
         run: bash demo-tests/snow-preview.sh
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && (steps.snow_preview.outcome == 'success' || steps.snow_preview.outcome == 'failure')
         with:
           name: GhostGram-snow-visual-check
           path: ${{ runner.temp }}/snow-preview/

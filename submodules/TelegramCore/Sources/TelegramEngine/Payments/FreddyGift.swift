@@ -104,6 +104,49 @@ public enum FreddyGift {
         return EngineMessage(raw.withUpdatedText("").withUpdatedMedia([action]))
     }
 
+    public static func studioMessage(author peer: EnginePeer, accountId: EnginePeer.Id, serial: Int32, gift: StarGift, text: String, entities: [MessageTextEntity]) -> EngineMessage {
+        let author = peer._asPeer()
+        let id = peer.id
+        let authorId = id
+        let caption: String? = text.isEmpty ? nil : text
+        let captionEntities: [MessageTextEntity]? = caption == nil ? nil : entities
+        let actionType: TelegramMediaActionType
+        switch gift {
+        case let .generic(genericGift):
+            actionType = .starGift(
+                gift: gift, convertStars: genericGift.convertStars,
+                text: caption,
+                entities: captionEntities, nameHidden: false, savedToProfile: true, converted: false,
+                upgraded: false, canUpgrade: false, upgradeStars: nil, isRefunded: false,
+                isPrepaidUpgrade: false, upgradeMessageId: nil, peerId: nil,
+                senderId: authorId, savedId: nil, prepaidUpgradeHash: nil,
+                giftMessageId: nil, upgradeSeparate: false, isAuctionAcquired: false,
+                toPeerId: accountId, number: nil
+            )
+        case .unique:
+            actionType = .starGiftUnique(
+                gift: gift, isUpgrade: false, isTransferred: true, savedToProfile: false,
+                canExportDate: nil, transferStars: nil, isRefunded: false,
+                isPrepaidUpgrade: false, peerId: nil, senderId: authorId,
+                savedId: nil, resaleAmount: nil, canTransferDate: nil, canResaleDate: nil,
+                dropOriginalDetailsStars: nil, assigned: false, fromOffer: false,
+                canCraftAt: nil, isCrafted: false, text: caption, entities: captionEntities, nameHidden: false
+            )
+        }
+        let action = TelegramMediaAction(action: actionType)
+        var peers = SimpleDictionary<PeerId, Peer>()
+        peers[id] = author
+        let message = Message(stableId: UInt32.max - UInt32(serial), stableVersion: 0,
+            id: MessageId(peerId: id, namespace: Namespaces.Message.Local, id: Int32.max - serial),
+            globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+            timestamp: Int32(clamping: Int64(Date().timeIntervalSince1970)), flags: [.Incoming],
+            tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+            author: author, text: text, attributes: [], media: [action], peers: peers,
+            associatedMessages: SimpleDictionary<MessageId, Message>(), associatedMessageIds: [],
+            associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineMessage(message)
+    }
+
     public static func make(account: Account, data: Data, definition: LocalCommandGift = .freddy) -> StarGift {
         GhostGramLocalGifts.rememberResource(account: account, resourceId: definition.resourceId, data: data)
         let resource = LocalFileMediaResource(fileId: definition.resourceId)

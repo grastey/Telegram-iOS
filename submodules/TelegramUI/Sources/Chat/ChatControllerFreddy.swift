@@ -1,7 +1,6 @@
 import Foundation
 import UIKit
 import ReplayKit
-import Postbox
 import SwiftSignalKit
 import Display
 import TelegramCore
@@ -78,7 +77,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
     private var cues: [(Double, StarGift, String, [MessageTextEntity])] = []
     private let preparation = MetaDisposable()
     private var generation = 0
-    private var frames: [Message] = []
+    private var frames: [EngineMessage] = []
     private var recordingTimes: [Int] = []
     private var firstTap: TimeInterval?
     private var replaying = false
@@ -251,7 +250,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
             if let cached = collectibles[slug.lowercased()] {
                 source = .single(cached)
             } else {
-                let box = chat.context.account.postbox.mediaBox
+                let resources = chat.context.engine.resources
                 source = chat.context.engine.payments.getUniqueStarGift(slug: slug)
                 |> map { item -> StarGift? in
                     guard item.slug.lowercased() == slug.lowercased() else { return nil }
@@ -276,9 +275,8 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
                     let downloads = files.map { file in
                         return Signal<Bool, NoError> { subscriber in
                             let reference = FileMediaReference.standalone(media: file)
-                            return fetchedMediaResource(mediaBox: box, userLocation: .other,
-                                userContentType: MediaResourceUserContentType(file: file),
-                                reference: reference.resourceReference(file.resource)).start(error: { _ in
+                            return resources.fetch(reference: reference.resourceReference(file.resource),
+                                userLocation: .other, userContentType: MediaResourceUserContentType(file: file)).start(error: { _ in
                                     subscriber.putNext(false)
                                     subscriber.putCompletion()
                                 }, completed: {
@@ -410,46 +408,8 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         let cue = cues[index]
         index += 1
         guard let author = chat.presentationInterfaceState.renderedPeer?.peer, author.id == id else { finish(); return }
-        let account = chat.context.account
-        let authorId = id
-        let gift = cue.1
-        let caption: String? = cue.2.isEmpty ? nil : cue.2
-        let captionEntities: [MessageTextEntity]? = caption == nil ? nil : cue.3
-        let actionType: TelegramMediaActionType
-        switch gift {
-        case let .generic(genericGift):
-            actionType = .starGift(
-                gift: gift, convertStars: genericGift.convertStars,
-                text: caption,
-                entities: captionEntities, nameHidden: false, savedToProfile: true, converted: false,
-                upgraded: false, canUpgrade: false, upgradeStars: nil, isRefunded: false,
-                isPrepaidUpgrade: false, upgradeMessageId: nil, peerId: nil,
-                senderId: authorId, savedId: nil, prepaidUpgradeHash: nil,
-                giftMessageId: nil, upgradeSeparate: false, isAuctionAcquired: false,
-                toPeerId: account.peerId, number: nil
-            )
-        case .unique:
-            actionType = .starGiftUnique(
-                gift: gift, isUpgrade: false, isTransferred: true, savedToProfile: false,
-                canExportDate: nil, transferStars: nil, isRefunded: false,
-                isPrepaidUpgrade: false, peerId: nil, senderId: authorId,
-                savedId: nil, resaleAmount: nil, canTransferDate: nil, canResaleDate: nil,
-                dropOriginalDetailsStars: nil, assigned: false, fromOffer: false,
-                canCraftAt: nil, isCrafted: false, text: caption, entities: captionEntities, nameHidden: false
-            )
-        }
-        let action = TelegramMediaAction(action: actionType)
-        var peers = SimpleDictionary<PeerId, Peer>()
-        peers[id] = author
-        let serial = takeNumber * 256 + Int32(index)
-        let message = Message(stableId: UInt32.max - UInt32(serial), stableVersion: 0,
-            id: MessageId(peerId: id, namespace: Namespaces.Message.Local, id: Int32.max - serial),
-            globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
-            timestamp: Int32(clamping: Int64(Date().timeIntervalSince1970)), flags: [.Incoming],
-            tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
-            author: author, text: cue.2, attributes: [], media: [action], peers: peers,
-            associatedMessages: SimpleDictionary<MessageId, Message>(), associatedMessageIds: [],
-            associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let message = FreddyGift.studioMessage(author: EnginePeer(author), accountId: chat.context.account.peerId,
+            serial: takeNumber * 256 + Int32(index), gift: cue.1, text: cue.2, entities: cue.3)
         frames.append(message)
         chat.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
         if index == cues.count {
