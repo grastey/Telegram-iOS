@@ -97,6 +97,10 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         get { UserDefaults.standard.bool(forKey: "gg.studio.record") }
         set { UserDefaults.standard.set(newValue, forKey: "gg.studio.record") }
     }
+    private var confetti: Bool {
+        get { !UserDefaults.standard.bool(forKey: "gg.studio.hideConfetti") }
+        set { UserDefaults.standard.set(!newValue, forKey: "gg.studio.hideConfetti") }
+    }
     private var tap: Bool {
         get { UserDefaults.standard.bool(forKey: "gg.studio.tap") }
         set { UserDefaults.standard.set(newValue, forKey: "gg.studio.tap") }
@@ -124,6 +128,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
             })
         }
         option(automatic ? "Запись: ReplayKit" : "Запись: снимаю сам") { self.automatic.toggle(); self.menu() }
+        option(confetti ? "Конфетти: вкл" : "Конфетти: выкл") { self.confetti.toggle(); self.menu() }
         option(tap ? "Подарки: по касанию" : "Подарки: по времени") { self.tap.toggle(); self.menu() }
         if let last = UserDefaults.standard.string(forKey: repeatKey) {
             option("Повторить последний дубль") { self.replaying = true; self.load(last) }
@@ -412,6 +417,18 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
             serial: takeNumber * 256 + Int32(index), gift: cue.1, text: cue.2, entities: cue.3)
         frames.append(message)
         chat.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
+        // Studio cards never enter Telegram's unread ranges. Fire once per cue,
+        // outside the timer used to advance the script.
+        if confetti && !UIAccessibility.isReduceMotionEnabled {
+            let take = takeNumber
+            let revision = generation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                guard let self = self, self.active, self.playing, self.generation == revision,
+                      self.takeNumber == take, !self.frames.isEmpty, let chat = self.chat,
+                      chat.isNodeLoaded, chat.view.window != nil else { return }
+                chat.chatDisplayNode.playConfettiAnimation()
+            }
+        }
         if index == cues.count {
             var lines = ["GHOSTGRAM", "countdown=\(countdown)"]
             for (i, row) in rows.enumerated() {
