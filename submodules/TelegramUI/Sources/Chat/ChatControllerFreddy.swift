@@ -441,8 +441,12 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         }
     }
     private func begin() {
-        playing = true
-        if replaying || !tap { next(.now()) }
+        // Start the script clock only after a clean lead-in, including in ReplayKit.
+        playing = false
+        schedule(.now() + 3.0) { studio in
+            studio.playing = true
+            if studio.replaying || !studio.tap { studio.next(.now()) }
+        }
     }
     private func next(_ start: DispatchTime) {
         guard index < cues.count else { return }
