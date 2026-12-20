@@ -55,7 +55,32 @@ extension ChatControllerImpl {
     }
 }
 
-final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
+final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFieldDelegate {
+    private let keyboardAnchor = UITextField(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    private var showKeyboard: Bool {
+        get { UserDefaults.standard.bool(forKey: "gg.studio.keyboard") }
+        set { UserDefaults.standard.set(newValue, forKey: "gg.studio.keyboard") }
+    }
+    // Keep studio keystrokes out of the real chat composer.
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        return false
+    }
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool { false }
+
+    private func startCountdown() {
+        if showKeyboard {
+            keyboardAnchor.delegate = self
+            keyboardAnchor.tintColor = .clear
+            keyboardAnchor.textColor = .clear
+            keyboardAnchor.isAccessibilityElement = false
+            overlay.addSubview(keyboardAnchor)
+            keyboardAnchor.becomeFirstResponder()
+        }
+        schedule(.now() + (showKeyboard ? 0.7 : 0.4)) { studio in
+            studio.chat?.chatDisplayNode.historyNode.scrollToEndOfHistory()
+            studio.tick(studio.countdown)
+        }
+    }
     private weak var chat: ChatControllerImpl?
     private var editor: GiftScriptEditor?
     private let overlay = UIView()
@@ -131,6 +156,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         }
         option(automatic ? "Запись: ReplayKit" : "Запись: снимаю сам") { self.automatic.toggle(); self.menu() }
         option(confetti ? "Конфетти: вкл" : "Конфетти: выкл") { self.confetti.toggle(); self.menu() }
+        option(showKeyboard ? "Клавиатура: вкл" : "Клавиатура: выкл") { self.showKeyboard.toggle(); self.menu() }
         option(tap ? "Подарки: по касанию" : "Подарки: по времени") { self.tap.toggle(); self.menu() }
         if let last = UserDefaults.standard.string(forKey: repeatKey) {
             option("Повторить последний дубль") { self.replaying = true; self.load(last) }
@@ -307,7 +333,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
             frames = introFrames
             chat.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
             chat.chatDisplayNode.historyNode.scrollToEndOfHistory()
-            schedule(.now() + 0.4) { $0.tick($0.countdown) }
+            startCountdown()
             return
         }
         let row = rows[cues.count]
@@ -453,7 +479,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
                 self.frames = self.introFrames
                 self.chat?.chatDisplayNode.historyNode.studioFrames.set(.single(self.frames))
                 self.label.isHidden = false
-                self.schedule(.now() + 0.45) { $0.tick($0.countdown) }
+                self.startCountdown()
             })
         }
         if let last = UserDefaults.standard.string(forKey: repeatKey) {
@@ -469,6 +495,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
             self.chat?.chatDisplayNode.historyNode.studioFrames.set(.single([]))
             self.playing = true
             self.index = self.cues.count
+            if self.showKeyboard { self.keyboardAnchor.becomeFirstResponder() }
         })
         panel.addAction(UIAlertAction(title: "Вернуться в чат", style: .cancel) { [weak self] _ in self?.finish() })
         root.present(panel, animated: true)
@@ -516,6 +543,8 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         }
     }
     private func resetScene(restore: Bool) {
+        keyboardAnchor.resignFirstResponder()
+        keyboardAnchor.removeFromSuperview()
         generation += 1
         active = false
         playing = false
