@@ -116,7 +116,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate {
         guard let root = presenter else { chat?.giftStudio = nil; return }
         let alert = UIAlertController(title: "Студия · локальная сцена", message: error ?? "Скопируй сценарий GHOSTGRAM. Вставка запускает отсчёт. Удерживай экран для повтора или выхода. Карточки видны только в сцене.", preferredStyle: .alert)
         func option(_ title: String, _ action: @escaping () -> Void) {
-            alert.addAction(UIAlertAction(title: title, style: .default) { _ in
+            alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                     guard let self = self, self.chat?.giftStudio === self else { return }
                     action()
