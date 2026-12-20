@@ -114,6 +114,11 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     private var contentData: ContentData?
     private var activities: ChatTitleComponent.Activities?
     private var networkState: AccountNetworkState?
+    public var studioOnline = false {
+        didSet {
+            if oldValue != studioOnline { self.update(transition: .immediate) }
+        }
+    }
     
     private var ignoreParentTransitionRequests: Bool = false
     public var requestUpdate: ((ContainedViewLayoutTransition) -> Void)?
@@ -126,6 +131,11 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     
     override public init(frame: CGRect) {
         super.init(frame: frame)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.ghostHeaderChanged(_:)), name: GhostInterface.changed, object: nil)
+    }
+
+    @objc private func ghostHeaderChanged(_ note: Notification) {
+        self.update(transition: .immediate)
     }
     
     required public init?(coder: NSCoder) {
@@ -250,6 +260,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     content: contentData.content,
                     activities: self.activities,
                     networkState: self.networkState,
+                    studioOnline: self.studioOnline,
                     streakBadge: self.streakBadge,
                     tapped: { [weak self] in
                         guard let self else {
@@ -320,6 +331,7 @@ public final class ChatTitleComponent: Component {
     public let content: ChatTitleContent
     public let activities: Activities?
     public let networkState: AccountNetworkState?
+    fileprivate let studioOnline: Bool
     public let tapped: () -> Void
     public let longTapped: () -> Void
     public let streakBadge: UIView?
@@ -336,6 +348,7 @@ public final class ChatTitleComponent: Component {
         content: ChatTitleContent,
         activities: Activities?,
         networkState: AccountNetworkState?,
+        studioOnline: Bool = false,
         streakBadge: UIView? = nil,
         tapped: @escaping () -> Void,
         longTapped: @escaping () -> Void
@@ -350,6 +363,7 @@ public final class ChatTitleComponent: Component {
         self.content = content
         self.activities = activities
         self.networkState = networkState
+        self.studioOnline = studioOnline
         self.streakBadge = streakBadge
         self.tapped = tapped
         self.longTapped = longTapped
@@ -384,7 +398,7 @@ public final class ChatTitleComponent: Component {
         if lhs.activities != rhs.activities {
             return false
         }
-        if lhs.networkState != rhs.networkState {
+        if lhs.studioOnline != rhs.studioOnline || lhs.networkState != rhs.networkState {
             return false
         }
         if lhs.streakBadge !== rhs.streakBadge {
@@ -1071,6 +1085,11 @@ public final class ChatTitleComponent: Component {
                 }
             }
             
+            if component.studioOnline {
+                let online = NSAttributedString(string: component.strings.Presence_online, font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
+                state = .info(online, .online)
+                self.accessibilityValue = state.string
+            }
             var rightIconSize: CGSize?
             if let titleRightIcon {
                 let rightIcon: ComponentView<Empty>

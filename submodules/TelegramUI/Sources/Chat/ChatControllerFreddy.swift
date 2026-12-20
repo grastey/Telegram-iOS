@@ -17,7 +17,7 @@ extension ChatControllerImpl {
     @discardableResult
     func handleFreddyCommand(_ messages: [EnqueueMessage]) -> Bool {
         if messages.count == 1, case let .message(text, _, _, nil, _, _, _, _, _, _) = messages[0],
-           text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "/студия" {
+           ["/студия", "/сцена"].contains(text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
             guard DemoWallet.isEnabled, case let .peer(id) = self.chatLocation,
                   FreddyGift.isPersonalChat(id), id != self.context.account.peerId,
                   self.giftStudio == nil else { return true }
@@ -114,7 +114,13 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
     }
     private var index = 0
     private var countdown = 5
-    private var active = false
+    private var active = false {
+        didSet {
+            if oldValue != active {
+                chat?.chatTitleView?.studioOnline = active
+            }
+        }
+    }
     private var playing = false
     private var recording = false
     private var starting = false
