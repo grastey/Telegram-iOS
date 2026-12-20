@@ -154,7 +154,7 @@ func chatHistoryEntriesForView(
            let command = FreddyCommand.parse(message.text) {
             var incomingFreddyGift = currentState.commandGifts[command.gift.id]
             if incomingFreddyGift == nil,
-               let path = getAppBundle().path(forResource: command.gift.resourceName, ofType: command.gift.resourceExtension),
+               let path = command.gift.animationPath(bundle: getAppBundle()),
                let data = try? Data(contentsOf: URL(fileURLWithPath: path)), !data.isEmpty {
                 incomingFreddyGift = FreddyGift.make(account: context.account, data: data, definition: command.gift)
                 currentState.commandGifts[command.gift.id] = incomingFreddyGift

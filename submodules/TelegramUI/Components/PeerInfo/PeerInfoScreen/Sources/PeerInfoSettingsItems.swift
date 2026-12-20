@@ -253,6 +253,9 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 108, text: "Voice Changer", icon: PresentationResourcesSettings.recentCalls, action: {
         interaction.openSettings(.ghostVoice)
     }))
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 119, text: "Мои TGS-подарки", icon: PresentationResourcesSettings.chatFolders, action: {
+        interaction.openSettings(.studioCatalog)
+    }))
     let snowNames = ["Выкл.", "Лёгкий", "Средний", "Сильный"]
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 106, label: .text(snowNames[GhostGramSnowSettings.intensity(accountId: context.account.peerId.toInt64())]), text: "Снег в чатах", icon: PresentationResourcesSettings.chatFolders, action: {
         interaction.openSettings(.ghostGramSnow)

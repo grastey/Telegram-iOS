@@ -69,8 +69,18 @@ for (alias, price) in standardPrices {
     check(gift.stars == price)
     check(gift.convertStars == [15: Int64(13), 25: 21, 50: 42, 100: 85][price])
 }
-check(FreddyCommand.parse("/какао")!.gift.convertStars == 100)
-check(!FreddyCommand.parse("/тедди")!.gift.isStandard)
+for (alias, expected) in ["/нгмишка": Int64(43), "/какао": 85, "/печенье": 85,
+                          "/тедди": 2125, "/снеговик": 850, "/пряник": 425, "/звезда": 850] {
+    let gift = FreddyCommand.parse(alias)!.gift
+    check(gift.isStandard && gift.convertStars == expected)
+}
+check(LocalCommandGift.newYearBear.stars == 50)
+check(!LocalCommandGift.freddy.isStandard)
+check(FreddyCommand.studioNFTSlug("https://t.me/nft/PlushPepe-123/?ref=x") == "PlushPepe-123")
+check(FreddyCommand.studioNFTSlug("nft:PlushPepe-123") == "PlushPepe-123")
+for bad in ["https://t.me.example/nft/Pepe-1", "https://t.me/nft/Pepe-1/x", "nft:NoNumber", "nft:Pepe-0"] {
+    check(FreddyCommand.studioNFTSlug(bad) == nil)
+}
 let caption = "привет ❤️ 394298432 123"
 let tokens = FreddyCommand.captionEmojiTokens(caption)
 check(tokens.map { $0.fileId } == [394298432, 123])

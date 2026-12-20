@@ -1,7 +1,8 @@
 import Foundation
 
 /// Private chat-only artwork, deliberately separate from the Telegram gift catalog.
-public struct LocalCommandGift: Equatable {
+public struct LocalCommandGift: Equatable, Codable {
+    private let customExchange: Int64?
     public let id: Int64
     public let title: String
     public let aliases: [String]
@@ -9,7 +10,8 @@ public struct LocalCommandGift: Equatable {
     public let resourceExtension: String
     public let stars: Int64
 
-    public init(id: Int64, title: String, aliases: [String], resourceName: String, resourceExtension: String, stars: Int64) {
+    public init(id: Int64, title: String, aliases: [String], resourceName: String, resourceExtension: String, stars: Int64, customExchange: Int64? = nil) {
+        self.customExchange = customExchange
         self.id = id
         self.title = title
         self.aliases = aliases
@@ -18,8 +20,19 @@ public struct LocalCommandGift: Equatable {
         self.stars = stars
     }
 
-    public var isStandard: Bool { return self.resourceName.hasPrefix("ChatGiftRegular") }
+    private var isHolidayGift: Bool {
+        switch resourceName {
+        case "ChatGiftGrinchBear", "ChatGiftSnowman", "ChatGiftGingerbread",
+             "ChatGiftTeddy", "ChatGiftCocoa", "ChatGiftStar", "ChatGiftCookie":
+            return true
+        default:
+            return false
+        }
+    }
+    public var isStandard: Bool { return customExchange != nil || isHolidayGift || resourceName.hasPrefix("ChatGiftRegular") }
     public var convertStars: Int64 {
+        if let customExchange = customExchange { return customExchange }
+        if isHolidayGift { return (stars * 85 + 50) / 100 }
         guard self.isStandard else { return self.stars }
         switch self.stars {
         case 15: return 13
@@ -35,7 +48,42 @@ public struct LocalCommandGift: Equatable {
 
     public static let freddy = LocalCommandGift(id: -7102920260060, title: "Freddy · Halloween", aliases: ["/freddy", "/halloween", "/фреди", "/фредди"], resourceName: "FreddyHalloween60", resourceExtension: "webm", stars: 43)
     public static let newYearBear = LocalCommandGift(id: -7102920260310, title: "Новогодний мишка", aliases: ["/нгмишка"], resourceName: "ChatGiftGrinchBear", resourceExtension: "tgs", stars: 50)
-    public static let all: [LocalCommandGift] = [
+    private static let gate = NSLock()
+    private static let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("GhostGramTGS")
+    private static var manifest: URL { directory.appendingPathComponent("catalog.json") }
+    private static var installed: [LocalCommandGift]? = {
+        guard FileManager.default.fileExists(atPath: manifest.path) else { return [] }
+        return try? JSONDecoder().decode([LocalCommandGift].self, from: Data(contentsOf: manifest))
+    }()
+    public static var imported: [LocalCommandGift] {
+        gate.lock(); defer { gate.unlock() }
+        return installed ?? []
+    }
+    public static var all: [LocalCommandGift] { builtIn + imported }
+    public func animationPath(bundle: Bundle) -> String? {
+        guard customExchange != nil else { return bundle.path(forResource: resourceName, ofType: resourceExtension) }
+        return Self.directory.appendingPathComponent(String(id) + ".tgs").path
+    }
+    public static func installTGS(data: Data, title: String, alias: String, price: Int64, exchange: Int64) -> String? {
+        guard alias.range(of: #"^/[а-яёa-z0-9_]{1,32}$"#, options: .regularExpression) != nil,
+              !["/студия", "/start", "/help", "/settings"].contains(alias) else { return "Введи команду вроде /гринч." }
+        guard !title.isEmpty, title.count <= 48, (1...1000000).contains(price), (0...price).contains(exchange) else { return "Проверь название и обе суммы. Обмен не может превышать цену." }
+        gate.lock(); defer { gate.unlock() }
+        guard var list = installed else { return "Не удалось прочитать каталог." }
+        guard !(builtIn + list).contains(where: { $0.aliases.contains(alias) }) else { return "Эта команда уже занята." }
+        let id = Int64.random(in: -890000000000000 ... -810000000000000)
+        let target = directory.appendingPathComponent(String(id) + ".tgs")
+        guard !FileManager.default.fileExists(atPath: target.path) else { return "Повтори импорт." }
+        list.append(LocalCommandGift(id: id, title: title, aliases: [alias], resourceName: "StudioGift" + String(id), resourceExtension: "tgs", stars: price, customExchange: exchange))
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: target, options: .atomic)
+            try JSONEncoder().encode(list).write(to: manifest, options: .atomic)
+            installed = list
+            return nil
+        } catch { return "Не удалось сохранить TGS на устройстве." }
+    }
+    private static let builtIn: [LocalCommandGift] = [
         newYearBear,
         freddy,
         LocalCommandGift(id: -7102920260100, title: "Кибертрак", aliases: ["/кибертрак", "/cybertruck"], resourceName: "ChatGiftCybertruck", resourceExtension: "tgs", stars: 5000),
@@ -63,6 +111,22 @@ public struct LocalCommandGift: Equatable {
 
 /// Animation commands displayed locally; no catalog purchase or Stars transaction.
 public struct FreddyCommand: Equatable {
+    public static func studioNFTSlug(_ input: String) -> String? {
+        let slug: String
+        if input.lowercased().hasPrefix("nft:") {
+            slug = String(input.dropFirst(4))
+        } else {
+            guard let url = URLComponents(string: input),
+                  url.scheme?.lowercased() == "https", url.host?.lowercased() == "t.me",
+                  url.user == nil, url.password == nil, url.port == nil,
+                  url.percentEncodedPath.hasPrefix("/nft/") else { return nil }
+            var path = String(url.percentEncodedPath.dropFirst(5))
+            if path.hasSuffix("/") { path.removeLast() }
+            slug = path
+        }
+        guard slug.range(of: #"^[A-Za-z][A-Za-z0-9]{0,95}-[1-9][0-9]{0,9}$"#, options: .regularExpression) != nil else { return nil }
+        return slug
+    }
     public let caption: String
     public let gift: LocalCommandGift
 

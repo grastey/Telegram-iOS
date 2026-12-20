@@ -306,6 +306,9 @@ extension PeerInfoScreenNode {
             navigation.view.tintColor = self.presentationData.theme.list.itemAccentColor
             navigation.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
             controller.present(navigation, animated: true)
+        case .studioCatalog:
+            guard let controller = self.controller else { return }
+            controller.present(UINavigationController(rootViewController: StudioCatalogController()), animated: true)
         case .ghostGramSnow:
             guard let controller = self.controller else { return }
             let accountId = self.context.account.peerId.toInt64()

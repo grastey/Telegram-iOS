@@ -301,6 +301,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     var chatTitleView: ChatNavigationBarTitleView?
     var ghostGramStreak: GhostGramChatStreak?
+    var giftStudio: ChatGiftStudio?
     /// Set by a tap on the header's title pill or avatar, just before the `.openChatInfo` it sends, which takes it at once.
     var openChatInfoFromHeader = false
     /// The profile `.openChatInfo` pushed for a header tap: only its push expands (the push waits for the profile to be
@@ -8324,6 +8325,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        self.giftStudio?.finish()
         self.ghostGramStreak?.stop()
         self.ghostGramStreak = nil
 
