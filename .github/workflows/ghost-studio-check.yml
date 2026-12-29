@@ -5,7 +5,40 @@ on:
 permissions:
   contents: read
 jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            submodules/TelegramUI/Sources/Chat/ChatControllerFreddy.swift
+            submodules/TelegramUI/Sources/Chat/GiftScriptEditor.swift
+            submodules/TelegramUI/Components/ChatTitleView/Sources/ChatTitleComponent.swift
+          sparse-checkout-cone-mode: false
+      - name: Check Swift syntax and timeline math
+        run: |
+          set -eu
+          swiftc -frontend -parse submodules/TelegramUI/Sources/Chat/*.swift submodules/TelegramUI/Components/ChatTitleView/Sources/*.swift
+          editor=submodules/TelegramUI/Sources/Chat/GiftScriptEditor.swift
+          {
+            echo 'import Foundation'
+            echo 'struct StudioIntro: Codable { var line: String }'
+            sed -n '/^private struct StudioScript: Codable {/,/^    var problem: String? {/p' "$editor" | sed '$d'
+            echo '}'
+            echo 'private final class Check { var draft = StudioScript(); var status = Status(); func timeline() {}'
+            sed -n '/^    private func retime(/,/^    }$/p' "$editor"
+            echo 'func run() {'
+            echo 'draft.cues = [.init(time:"00:00.000", gift:"a", caption:"x"), .init(time:"00:01.500", gift:"b", caption:"y")]'
+            echo 'retime(1.2,0); precondition(draft.cues[1].time == "00:01.250")'
+            echo 'retime(1,-50); precondition(draft.cues[0].time == "00:00.000" && draft.cues[1].time == "00:01.250")'
+            echo 'retime(1,100); precondition(draft.cues[1].time == "00:01.350")'
+            echo '} }; class Status { var text = "" }; Check().run()'
+          } > "$RUNNER_TEMP/clock.swift"
+          swift "$RUNNER_TEMP/clock.swift"
   check:
+    needs: syntax
     runs-on: macos-15
     timeout-minutes: 5
     steps:
