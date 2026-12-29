@@ -227,6 +227,25 @@ final class GiftScriptEditor: UIView {
         guard persist([draft] + library.filter { $0.id != draft.id }) else { return }
         if play { endEditing(true); exit(draft.text) } else { home() }
     }
+    private func retime(_ factor: Double, _ shift: Int) {
+        var updated = draft.cues
+        var previous = -1
+        for i in updated.indices {
+            guard let seconds = StudioScript.seconds(updated[i].time) else {
+                status.text = "Проверь время строки \(i + 1)."
+                return
+            }
+            let ms = Int((seconds * 1000.0 / factor).rounded()) + shift
+            guard ms >= 0, ms < 1860000, ms > previous else {
+                status.text = "После сдвига время выходит за пределы или строки совпадают."
+                return
+            }
+            updated[i].time = String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+            previous = ms
+        }
+        draft.cues = updated
+        timeline()
+    }
     private func timeline() {
         page("Сценарий")
         let name = field(draft.name, "Название")
@@ -243,6 +262,19 @@ final class GiftScriptEditor: UIView {
         timer.showsMenuAsPrimaryAction = true
         row(button("Вступление · \(draft.intro?.count ?? 0)", "bubble.left.and.bubble.right") { $0.introPage() })
         row(timer, button("Добавить", "plus") { $0.cuePage(nil) })
+        if !draft.cues.isEmpty {
+            let speed = button("Темп", "speedometer") { _ in }
+            speed.menu = UIMenu(children: [0.75, 0.9, 1.1, 1.2, 1.25, 1.5, 2.0].map { factor in
+                UIAction(title: "×\(factor) от текущего") { [weak self] _ in self?.retime(factor, 0) }
+            })
+            speed.showsMenuAsPrimaryAction = true
+            let offset = button("Сдвиг", "clock") { _ in }
+            offset.menu = UIMenu(children: [-500, -100, -50, -10, 10, 50, 100, 500].map { ms in
+                UIAction(title: "\(ms) мс") { [weak self] _ in self?.retime(1, ms) }
+            })
+            offset.showsMenuAsPrimaryAction = true
+            row(speed, offset)
+        }
         row(button("Список", "chevron.left") { $0.confirm("Выйти без сохранения?") { $0.home() } },
             button("Копировать", "doc.on.doc") { editor in
                 UIPasteboard.general.string = editor.draft.text
