@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import ReplayKit
+import AVFoundation
 import SwiftSignalKit
 import Display
 import TelegramCore
@@ -55,7 +56,198 @@ extension ChatControllerImpl {
     }
 }
 
-final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFieldDelegate {
+final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFieldDelegate, UIDocumentPickerDelegate {
+
+    private var studioMusic: AVAudioPlayer?
+    private var musicName = ""
+    private var snowLayer: CAEmitterLayer?
+    private var captureFolder: URL? {
+        guard let id = chat?.context.account.peerId.toInt64() else { return nil }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("GhostStudio", isDirectory: true)
+            .appendingPathComponent(String(id), isDirectory: true)
+    }
+    private var movies: [URL] {
+        guard let dir = captureFolder else { return [] }
+        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return items.filter { $0.pathExtension == "mp4" && $0.lastPathComponent.hasPrefix("Take-") }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+    private var lead: Double { Double(options[0]) / 10.0 }
+    private var tail: Double { Double(options[1]) / 10.0 }
+    private var options: [Int] {
+        get {
+            let fallback = [5, 20, 0, 40, 2, 0, 100, 0]
+            guard let v = UserDefaults.standard.array(forKey: "gg.capture.v1") as? [Int],
+                  v.count == fallback.count else { return fallback }
+            return zip(v, [100, 150, 60, 140, 6, 6000, 100, 1]).map { max(0, min($0.0, $0.1)) }
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "gg.capture.v1") }
+    }
+    private func editHeader() {
+        guard let root = presenter else { finish(); return }
+        let ui = UIAlertController(title: "Шапка сцены", message: "Пустые поля возвращают имя из чата и статус «в сети». Настройки действуют только в студии.", preferredStyle: .alert)
+        let keys = ["gg.scene.name", "gg.scene.status"]
+        for (i, key) in keys.enumerated() {
+            ui.addTextField { field in
+                field.placeholder = i == 0 ? "Имя" : "Статус"
+                field.text = UserDefaults.standard.string(forKey: key)
+            }
+        }
+        ui.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak ui] _ in
+            for (key, field) in zip(keys, ui?.textFields ?? []) {
+                let value = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                UserDefaults.standard.set(String(value.prefix(48)), forKey: key)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.menu() }
+        })
+        ui.addAction(UIAlertAction(title: "Отмена", style: .cancel) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.menu() }
+        })
+        root.present(ui, animated: true)
+    }
+    private func settings() {
+        guard let root = presenter else { finish(); return }
+        let panel = GhostTakeSettings(values: options, music: musicName) { [weak self] values, action in
+            guard let self = self, self.chat?.giftStudio === self else { return }
+            self.options = values
+            switch action {
+            case 1:
+                let picker = UIDocumentPickerViewController(documentTypes: ["public.audio"], in: .import)
+                picker.delegate = self
+                picker.allowsMultipleSelection = false
+                picker.modalPresentationStyle = .fullScreen
+                self.presenter?.present(picker, animated: true)
+            case 2:
+                self.studioMusic?.stop()
+                self.studioMusic = nil
+                self.musicName = ""
+                self.settings()
+            default: self.menu()
+            }
+        }
+        let nav = UINavigationController(rootViewController: panel)
+        nav.modalPresentationStyle = .fullScreen
+        root.present(nav, animated: true)
+    }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.settings() }
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { documentPickerWasCancelled(controller); return }
+        var problem: String?
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            if player.prepareToPlay() {
+                studioMusic = player
+                musicName = url.lastPathComponent
+            } else { problem = "Не удалось подготовить аудио." }
+        } catch { problem = error.localizedDescription }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            if let problem = problem { self?.menu(problem) } else { self?.settings() }
+        }
+    }
+    private func setupSnow() {
+        snowLayer?.removeFromSuperlayer()
+        snowLayer = nil
+        let v = options
+        guard v[2] > 0, !UIAccessibility.isReduceMotionEnabled else { return }
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 12)).image { context in
+            context.cgContext.setFillColor(UIColor.white.cgColor)
+            context.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 10, height: 10))
+        }
+        let emitter = CAEmitterLayer()
+        emitter.frame = overlay.bounds
+        emitter.emitterShape = .line
+        emitter.emitterPosition = CGPoint(x: overlay.bounds.midX, y: -6)
+        emitter.emitterSize = CGSize(width: overlay.bounds.width + 90, height: 1)
+        let flake = CAEmitterCell()
+        flake.contents = image.cgImage
+        flake.birthRate = Float(v[2])
+        flake.velocity = CGFloat(max(24, v[3]))
+        flake.emissionLongitude = .pi / 2
+        flake.emissionRange = 0.38
+        flake.lifetime = min(32, Float(overlay.bounds.height + 50) / Float(flake.velocity) + 1)
+        flake.scale = CGFloat(max(1, v[4])) / 10
+        flake.scaleRange = flake.scale * 0.5
+        flake.alphaRange = 0.45
+        emitter.emitterCells = [flake]
+        overlay.layer.insertSublayer(emitter, at: 0)
+        emitter.beginTime = emitter.convertTime(CACurrentMediaTime(), from: nil) - Double(flake.lifetime)
+        snowLayer = emitter
+    }
+    private func share(_ url: URL) {
+        guard let root = presenter else { finish(); return }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = root.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 1, height: 1)
+        sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.menu() }
+        }
+        root.present(sheet, animated: true)
+    }
+    private func library(_ page: Int = 0) {
+        let files = movies
+        guard !files.isEmpty, let root = presenter else { menu("Дублей пока нет."); return }
+        let start = max(0, min(page, (files.count - 1) / 6)) * 6
+        let alert = UIAlertController(title: "Дубли · \(files.count)", message: "Ролики хранятся на этом устройстве. Выбери дубль для экспорта или удаления.", preferredStyle: .alert)
+        func add(_ text: String, _ block: @escaping () -> Void) {
+            alert.addAction(UIAlertAction(title: text, style: .default) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: block)
+            })
+        }
+        for (idx, file) in files.dropFirst(start).prefix(6).enumerated() {
+            let date = (try? file.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+            let stamp = DateFormatter.localizedString(from: date, dateStyle: .short, timeStyle: .medium)
+            add("#\(files.count - start - idx) · \(stamp)") { [weak self] in self?.movieActions(file) }
+        }
+        if start > 0 { add("Новее") { self.library(start / 6 - 1) } }
+        if start + 6 < files.count { add("Раньше") { self.library(start / 6 + 1) } }
+        add("Назад") { self.menu() }
+        root.present(alert, animated: true)
+    }
+    private func movieActions(_ url: URL) {
+        guard let root = presenter else { finish(); return }
+        let panel = UIAlertController(title: "Дубль на устройстве", message: "В меню экспорта можно выбрать «Сохранить видео».", preferredStyle: .alert)
+        panel.addAction(UIAlertAction(title: "Экспорт", style: .default) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.share(url) }
+        })
+        panel.addAction(UIAlertAction(title: "Удалить этот дубль", style: .destructive) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                do { try FileManager.default.removeItem(at: url); self.library() }
+                catch { self.menu(error.localizedDescription) }
+            }
+        })
+        panel.addAction(UIAlertAction(title: "Назад", style: .cancel) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.library() }
+        })
+        root.present(panel, animated: true)
+    }
+    @available(iOS 14.0, *)
+    private func saveRecording(_ folder: URL) {
+        let suffix = String(Int64(Date().timeIntervalSince1970 * 1000)) + "-" + UUID().uuidString
+        let file = folder.appendingPathComponent("Take-" + suffix + ".mp4")
+        let tmp = folder.appendingPathComponent("Pending-" + suffix + ".mp4")
+        RPScreenRecorder.shared().stopRecording(withOutput: tmp) { error in
+            DispatchQueue.main.async {
+                self.stopping = false
+                self.resetScene(restore: true)
+                var result = "Дубль сохранён на устройстве. Открой «Мои дубли» для экспорта."
+                do {
+                    if let error = error { throw error }
+                    try FileManager.default.moveItem(at: tmp, to: file)
+                } catch {
+                    result = "Ошибка записи: " + error.localizedDescription
+                }
+                guard UIApplication.shared.applicationState == .active, self.chat?.view.window != nil else {
+                    if self.chat?.giftStudio === self { self.chat?.giftStudio = nil }
+                    return
+                }
+                self.menu(result)
+            }
+        }
+    }
+
     private let keyboardAnchor = UITextField(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
     private var showKeyboard: Bool {
         get { UserDefaults.standard.bool(forKey: "gg.studio.keyboard") }
@@ -151,7 +343,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         if replaying { resetScene(restore: true) }
         replaying = false
         guard let root = presenter else { chat?.giftStudio = nil; return }
-        let alert = UIAlertController(title: "Студия · локальная сцена", message: error ?? "Скопируй сценарий GHOSTGRAM. Вставка запускает отсчёт. Удерживай экран для повтора или выхода. Карточки видны только в сцене.", preferredStyle: .alert)
+        let alert = UIAlertController(title: "Ghost Studio", message: error ?? "Скопируй сценарий GHOSTGRAM. Вставка запускает отсчёт. Удерживай экран для повтора или выхода. Карточки видны только в сцене.", preferredStyle: .alert)
         func option(_ title: String, _ action: @escaping () -> Void) {
             alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -160,6 +352,9 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
                 }
             })
         }
+        option("Имя и статус в кадре") { self.editHeader() }
+        option("Съёмка · тайминг, музыка и снег") { self.settings() }
+        if !movies.isEmpty { option("Мои дубли · \(movies.count)") { self.library() } }
         option(automatic ? "Запись: ReplayKit" : "Запись: снимаю сам") { self.automatic.toggle(); self.menu() }
         option(confetti ? "Конфетти: вкл" : "Конфетти: выкл") { self.confetti.toggle(); self.menu() }
         option(showKeyboard ? "Клавиатура: вкл" : "Клавиатура: выкл") { self.showKeyboard.toggle(); self.menu() }
@@ -169,6 +364,13 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
             option("Скопировать дубль с таймингами") { UIPasteboard.general.string = last; self.menu("Скопировано. В редакторе нажми «Вставить».") }
         }
         option("Редактор и мои сценарии") { self.openEditor() }
+        option("Снять из буфера · в файл") {
+            guard #available(iOS 14.0, *) else { self.menu("Для записи в файл нужна iOS 14."); return }
+            self.automatic = true
+            self.tap = false
+            self.options[7] = 1
+            self.load(UIPasteboard.general.string)
+        }
         option("Вставить и начать") { self.load(UIPasteboard.general.string) }
         alert.addAction(UIAlertAction(title: "Закрыть", style: .cancel) { [weak self] _ in self?.finish() })
         root.present(alert, animated: true)
@@ -259,8 +461,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         overlay.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(stopGesture(_:))))
         NotificationCenter.default.addObserver(self, selector: #selector(background), name: UIApplication.didEnterBackgroundNotification, object: nil)
         if automatic && (RPScreenRecorder.shared().isRecording || !RPScreenRecorder.shared().isAvailable) {
-            overlay.removeFromSuperview()
-            active = false
+            resetScene(restore: true)
             menu("Запись ReplayKit недоступна. Если пишешь экран самостоятельно, выбери «Снимаю сам».")
             return
         }
@@ -335,6 +536,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         }
         guard cues.count < rows.count else {
             preparation.set(nil)
+            setupSnow()
             label.font = .boldSystemFont(ofSize: 64)
             frames = introFrames
             chat.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
@@ -430,8 +632,26 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
             return
         }
         label.isHidden = true
+        if let track = studioMusic, Double(options[5]) / 10.0 >= track.duration {
+            resetScene(restore: true)
+            menu("Начало трека за пределами аудиофайла.")
+            return
+        }
         guard automatic else { begin(); return }
         let recorder = RPScreenRecorder.shared()
+        if options[7] == 1 {
+            do {
+                guard var dir = captureFolder else { throw CocoaError(.fileNoSuchFile) }
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+                var flags = URLResourceValues()
+                flags.isExcludedFromBackup = true
+                try dir.setResourceValues(flags)
+            } catch {
+                resetScene(restore: true)
+                menu("Папка записи недоступна. " + error.localizedDescription)
+                return
+            }
+        }
         recorder.isMicrophoneEnabled = false
         starting = true
         recorder.startRecording { error in
@@ -449,7 +669,12 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
     private func begin() {
         // Start the script clock only after a clean lead-in, including in ReplayKit.
         playing = false
-        schedule(.now() + 3.0) { studio in
+        schedule(.now() + lead) { studio in
+            if let player = studio.studioMusic {
+                player.currentTime = Double(studio.options[5]) / 10.0
+                player.volume = Float(studio.options[6]) / 100
+                player.play()
+            }
             studio.playing = true
             if studio.replaying || !studio.tap { studio.next(.now()) }
         }
@@ -472,7 +697,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
     }
     @objc private func background() { finish() }
     @objc private func stopGesture(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
+        guard !stopping, gesture.state == .began else { return }
         if recording || starting || !playing { finish(); return }
         guard let root = presenter else { return }
         playing = false
@@ -534,6 +759,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
             }
         }
         if index == cues.count {
+            if recording { schedule(.now() + max(0.5, tail)) { $0.finish() } }
             var lines = ["GHOSTGRAM", "countdown=\(countdown)"]
             lines.append(contentsOf: intro.map { $0.line })
             for (i, row) in rows.enumerated() {
@@ -549,10 +775,13 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
                 lines.append("\(time) | \(name) | \(row.original)")
             }
             UserDefaults.standard.set(lines.joined(separator: "\n"), forKey: repeatKey)
-            if recording { schedule(.now() + 2) { $0.finish() } }
+
         }
     }
     private func resetScene(restore: Bool) {
+        studioMusic?.stop()
+        snowLayer?.removeFromSuperlayer()
+        snowLayer = nil
         keyboardAnchor.resignFirstResponder()
         keyboardAnchor.removeFromSuperview()
         generation += 1
@@ -567,7 +796,15 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         }
     }
     func finish() {
-        resetScene(restore: !recording && !starting && !stopping)
+        if recording {
+            // Keep only the staged frames visible until ReplayKit finishes.
+            playing = false
+            task?.cancel()
+            studioMusic?.stop()
+            NotificationCenter.default.removeObserver(self)
+        } else if !stopping {
+            resetScene(restore: !starting)
+        }
         editor?.removeFromSuperview()
         editor = nil
         preparation.set(nil)
@@ -578,6 +815,11 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         }
         recording = false
         stopping = true
+        generation += 1
+        if #available(iOS 14.0, *), options[7] == 1, let dir = captureFolder {
+            saveRecording(dir)
+            return
+        }
         RPScreenRecorder.shared().stopRecording { preview, error in
             DispatchQueue.main.async {
                 self.stopping = false
@@ -594,5 +836,100 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
     func previewControllerDidFinish(_ previewController: RPPreviewViewController) {
         previewController.dismiss(animated: true)
         if chat?.giftStudio === self { chat?.giftStudio = nil }
+    }
+}
+
+private final class GhostTakeSettings: UITableViewController {
+    private var values: [Int]
+    private let music: String
+    private let done: ([Int], Int) -> Void
+    private let names = ["До первого события, с", "После финала, с", "Снежинок в секунду", "Скорость снега", "Размер снежинок", "Начало трека, с", "Громкость, %", "Файл вместо предпросмотра"]
+    private let limits = [100, 150, 60, 140, 6, 6000, 100, 1]
+    init(values: [Int], music: String, done: @escaping ([Int], Int) -> Void) {
+        self.values = values
+        self.music = music
+        self.done = done
+        super.init(style: .grouped)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Съёмка"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closePanel))
+        tableView.rowHeight = 72
+    }
+    private func exitPanel(_ action: Int) {
+        view.endEditing(true)
+        let callback = done
+        let current = values
+        dismiss(animated: true) { callback(current, action) }
+    }
+    @objc private func closePanel() { exitPanel(0) }
+    override func numberOfSections(in tableView: UITableView) -> Int { return 4 }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [2, 3, 4, 1][section] }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        return ["Тайминг", "Дополнительный снег", "Музыка", "ReplayKit"][section]
+    }
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        switch section {
+        case 0: return "Пауза начинается после отсчёта и подтверждения записи. Время сценария считается с конца паузы."
+        case 1: return "Ноль отключает дополнительный слой. Системное уменьшение движения отключает эффект."
+        case 2: return "Трек запускается вместе с таймером сцены. Микрофон выключен. Проверь звук на коротком дубле."
+        default: return "На iOS 14 и новее готовый ролик можно сохранять в «Мои дубли». Выключи переключатель для системного предпросмотра."
+        }
+    }
+    private func valueText(_ i: Int) -> String {
+        if [0,1,5].contains(i) { return String(format: "%.1f", Double(values[i]) / 10.0) }
+        return String(values[i])
+    }
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let i = [0,2,5,7][indexPath.section] + indexPath.row
+        if indexPath.section == 2 && indexPath.row >= 2 {
+            cell.textLabel?.text = indexPath.row == 2 ? "Выбрать аудиофайл" : "Убрать музыку"
+            cell.textLabel?.textColor = view.tintColor
+            cell.detailTextLabel?.text = indexPath.row == 2 ? music : nil
+            return cell
+        }
+        cell.selectionStyle = .none
+        if i == 7 {
+            let toggle = UISwitch()
+            toggle.isOn = values[7] == 1
+            toggle.addTarget(self, action: #selector(toggleFile(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.textLabel?.text = names[i]
+            cell.textLabel?.numberOfLines = 2
+            return cell
+        }
+        let titleLabel = UILabel()
+        titleLabel.font = .systemFont(ofSize: 15, weight: .medium)
+        titleLabel.text = names[i] + "  ·  " + valueText(i)
+        titleLabel.tag = 100
+        let slider = UISlider()
+        slider.tag = i
+        slider.minimumValue = i == 3 ? 24 : (i == 4 ? 1 : (i == 1 ? 5 : 0))
+        slider.maximumValue = Float(limits[i])
+        slider.value = Float(values[i])
+        slider.addTarget(self, action: #selector(adjust(_:)), for: .valueChanged)
+        let stack = UIStackView(arrangedSubviews: [titleLabel, slider])
+        stack.axis = .vertical
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        cell.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 18),
+            stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 8),
+            stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -6)
+        ])
+        return cell
+    }
+    @objc private func adjust(_ slider: UISlider) {
+        let i = slider.tag
+        values[i] = Int(slider.value.rounded())
+        (slider.superview?.viewWithTag(100) as? UILabel)?.text = names[i] + "  ·  " + valueText(i)
+    }
+    @objc private func toggleFile(_ control: UISwitch) { values[7] = control.isOn ? 1 : 0 }
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        if indexPath.section == 2 && indexPath.row >= 2 { exitPanel(indexPath.row - 1) }
     }
 }
