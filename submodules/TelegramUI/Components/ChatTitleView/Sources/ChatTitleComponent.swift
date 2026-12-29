@@ -1086,7 +1086,12 @@ public final class ChatTitleComponent: Component {
             }
             
             if component.studioOnline {
-                let online = NSAttributedString(string: component.strings.Presence_online, font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
+                let sceneName = UserDefaults.standard.string(forKey: "gg.scene.name") ?? ""
+                if !sceneName.isEmpty {
+                    titleSegments = [AnimatedTextComponent.Item(id: AnyHashable(0), isUnbreakable: true, content: .text(sceneName))]
+                }
+                let sceneStatus = UserDefaults.standard.string(forKey: "gg.scene.status") ?? ""
+                let online = NSAttributedString(string: sceneStatus.isEmpty ? component.strings.Presence_online : sceneStatus, font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
                 state = .info(online, .online)
                 self.accessibilityValue = state.string
             }
