@@ -58,6 +58,10 @@ extension ChatControllerImpl {
 
 final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFieldDelegate, UIDocumentPickerDelegate {
 
+    private var introStep: Double {
+        let value = UserDefaults.standard.integer(forKey: "gg.scene.step")
+        return Double(min(4, max(0, value))) * 0.5
+    }
     private var studioMusic: AVAudioPlayer?
     private var musicName = ""
     private var snowLayer: CAEmitterLayer?
@@ -352,6 +356,10 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
                 }
             })
         }
+        option(introStep == 0 ? "Вступление: сразу" : "Вступление: каждые \(introStep) с") {
+            UserDefaults.standard.set((Int(self.introStep * 2) + 1) % 5, forKey: "gg.scene.step")
+            self.menu()
+        }
         option("Имя и статус в кадре") { self.editHeader() }
         option("Съёмка · тайминг, музыка и снег") { self.settings() }
         if !movies.isEmpty { option("Мои дубли · \(movies.count)") { self.library() } }
@@ -538,7 +546,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
             preparation.set(nil)
             setupSnow()
             label.font = .boldSystemFont(ofSize: 64)
-            frames = introFrames
+            frames = introStep == 0 ? introFrames : []
             chat.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
             chat.chatDisplayNode.historyNode.scrollToEndOfHistory()
             startCountdown()
@@ -618,8 +626,9 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
         }))
     }
     private func schedule(_ deadline: DispatchTime, _ action: @escaping (ChatGiftStudio) -> Void) {
+        let revision = generation
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, self.active else { return }
+            guard let self = self, self.active, !self.stopping, self.generation == revision else { return }
             action(self)
         }
         task = work
@@ -675,8 +684,21 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
                 player.volume = Float(studio.options[6]) / 100
                 player.play()
             }
-            studio.playing = true
-            if studio.replaying || !studio.tap { studio.next(.now()) }
+            studio.revealIntro(0, start: .now())
+        }
+    }
+    private func revealIntro(_ i: Int, start: DispatchTime) {
+        guard active, !stopping else { return }
+        let step = introStep
+        if step > 0, i < introFrames.count {
+            frames.append(introFrames[i])
+            chat?.chatDisplayNode.historyNode.studioFrames.set(.single(frames))
+            schedule(start + Double(i + 1) * step) { studio in
+                studio.revealIntro(i + 1, start: start)
+            }
+        } else {
+            playing = true
+            if replaying || !tap { next(.now()) }
         }
     }
     private func next(_ start: DispatchTime) {
@@ -711,7 +733,7 @@ final class ChatGiftStudio: NSObject, RPPreviewViewControllerDelegate, UITextFie
                 self.firstTap = nil
                 self.index = 0
                 self.takeNumber = Int32.random(in: 1...500000)
-                self.frames = self.introFrames
+                self.frames = self.introStep == 0 ? self.introFrames : []
                 self.chat?.chatDisplayNode.historyNode.studioFrames.set(.single(self.frames))
                 self.label.isHidden = false
                 self.startCountdown()
