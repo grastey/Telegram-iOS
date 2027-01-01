@@ -9,6 +9,7 @@ on:
       - demo-local-gifts
       - freddy-chat-animation
       - ghostgram-ios-streaks
+      - ghost-studio-autotake
     paths:
       - .github/workflows/demo-ipa.yml
       - build-system/Make/RefreshVerificationProfiles.py
@@ -214,14 +215,14 @@ jobs:
           (output / "READ-ME.txt").write_text("GhostGram Private. Requires a personal private-member key on sync.grastey.com. Re-sign with your own Apple account before installing. Telegram credentials stay with Telegram. Synthetic gifts sync between enrolled private members while the apps are open.\n")
           PY
       - uses: actions/upload-artifact@v4
-        if: github.ref_name != 'ghostgram-ios-streaks'
+        if: github.ref_name != 'ghostgram-ios-streaks' && github.ref_name != 'ghost-studio-autotake'
         with:
           name: GhostGram-Private-personal-resigning-required
           path: demo-output/
           if-no-files-found: error
           retention-days: 3
       - name: Encrypt streak IPA for the laptop
-        if: github.ref_name == 'ghostgram-ios-streaks'
+        if: github.ref_name == 'ghostgram-ios-streaks' || github.ref_name == 'ghost-studio-autotake'
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/streak-recipient.pem" <<'GHOSTGRAM_RECIPIENT'
@@ -255,7 +256,7 @@ jobs:
             "$RUNNER_TEMP/streak-recipient.pem"
           test -s "$RUNNER_TEMP/GhostGram-streaks.ipa.cms"
       - name: Upload encrypted streak IPA
-        if: github.ref_name == 'ghostgram-ios-streaks'
+        if: github.ref_name == 'ghostgram-ios-streaks' || github.ref_name == 'ghost-studio-autotake'
         uses: actions/upload-artifact@v4
         with:
           name: GhostGram-streaks-encrypted
